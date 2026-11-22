@@ -10,6 +10,7 @@ import { AcousticLabView } from './components/experimental/AcousticLabView';
 import { VoiceRoomsView } from './components/voice/VoiceRoomsView';
 import { CallModal } from './components/voice/CallModal';
 import { FloatingCallBar } from './components/voice/FloatingCallBar';
+import { Download, X } from 'lucide-react';
 import { 
   LocalIdentity, 
   TransportState, 
@@ -135,42 +136,53 @@ export const App: React.FC = () => {
       {/* PWA Home Screen Installation Prompt */}
       {showInstallBanner && !isStandalone && (
         <div style={{
-          background: 'var(--color-yellow)',
-          color: '#292D29',
-          padding: '8px 14px',
-          borderBottom: '2px solid var(--color-ink)',
+          background: 'var(--color-paper-card)',
+          color: 'var(--color-ink)',
+          padding: '10px 16px',
+          borderBottom: '1px solid var(--color-border)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           flexWrap: 'wrap',
-          gap: 8,
-          fontSize: '0.85rem',
-          fontWeight: 700,
+          gap: 12,
+          fontSize: '0.84rem',
           zIndex: 90
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: '1.1rem' }}>📲</span>
-            <span>Install WAYLINE on your Home Screen for instant 1-tap offline opening without typing URLs</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{
+              width: 28,
+              height: 28,
+              borderRadius: 'var(--radius-sm)',
+              background: 'var(--color-blue-tint)',
+              border: '1px solid var(--color-blue-border)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#60A5FA'
+            }}>
+              <Download size={15} />
+            </div>
+            <span>Install <strong>WAYLINE</strong> to Home Screen for instant offline field access.</span>
           </div>
-          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <button
               type="button"
               className="btn-tactile btn-sm"
-              style={{ background: '#292D29', color: '#FFF' }}
+              style={{ background: 'var(--color-blue)', color: '#FFFFFF', borderColor: 'var(--color-blue)' }}
               onClick={handleInstallClick}
             >
-              Add to Home Screen
+              Install App
             </button>
             <button
               type="button"
               className="btn-tactile btn-sm"
-              style={{ background: '#FFF' }}
               onClick={() => {
                 setShowInstallBanner(false);
                 sessionStorage.setItem('wayline_install_dismissed', '1');
               }}
+              aria-label="Dismiss banner"
             >
-              ✕
+              <X size={14} />
             </button>
           </div>
         </div>

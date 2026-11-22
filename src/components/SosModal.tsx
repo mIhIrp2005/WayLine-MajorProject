@@ -11,7 +11,8 @@ import {
   CheckCircle2,
   Info,
   Clock,
-  XCircle
+  XCircle,
+  Check
 } from 'lucide-react';
 import { EmergencyCategory, GeoLocationData, LocalIdentity } from '../types';
 import { protocol } from '../services/protocol';
@@ -402,13 +403,14 @@ export const SosModal: React.FC<SosModalProps> = ({
           </div>
 
           {location && (
-            <div style={{ marginTop: 8, fontSize: '0.78rem', fontFamily: 'var(--font-mono)', color: '#73966A', fontWeight: 700 }}>
-              ✓ Lat: {location.latitude}, Lng: {location.longitude} (±{location.accuracy}m)
+            <div style={{ marginTop: 8, fontSize: '0.78rem', fontFamily: 'var(--font-mono)', color: 'var(--color-green)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 5 }}>
+              <Check size={13} />
+              <span>Lat: {location.latitude}, Lng: {location.longitude} (±{location.accuracy}m)</span>
             </div>
           )}
 
           {locationError && (
-            <div style={{ marginTop: 6, fontSize: '0.74rem', color: '#EA644B', lineHeight: 1.3 }}>
+            <div style={{ marginTop: 6, fontSize: '0.74rem', color: 'var(--color-coral)', lineHeight: 1.3 }}>
               {locationError}
             </div>
           )}

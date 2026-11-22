@@ -13,7 +13,10 @@ import {
   X,
   Copy,
   Check,
-  Compass
+  Compass,
+  Edit3,
+  Lock,
+  Download
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { 
@@ -93,7 +96,7 @@ export const FieldDesk: React.FC<FieldDeskProps> = ({
       ? `WIFI:T:WPA;S:${wifiSsid.trim()};P:${wifiPassword.trim()};;`
       : canonicalAppUrl;
 
-    QRCode.toDataURL(payload, { width: 220, margin: 1, color: { dark: '#292D29', light: '#F7F3E8' } })
+    QRCode.toDataURL(payload, { width: 220, margin: 1, color: { dark: '#0A0D14', light: '#FFFFFF' } })
       .then(url => setQrDataUrl(url))
       .catch(err => console.error(err));
   }, [canonicalAppUrl, qrMode, wifiSsid, wifiPassword]);
@@ -124,15 +127,18 @@ export const FieldDesk: React.FC<FieldDeskProps> = ({
                 background: 'none',
                 border: 'none',
                 padding: 0,
-                fontWeight: 800,
+                fontWeight: 700,
                 color: 'var(--color-ink)',
-                textDecoration: 'underline',
                 cursor: 'pointer',
                 fontFamily: 'inherit',
-                fontSize: 'inherit'
+                fontSize: 'inherit',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4
               }}
             >
-              {identity.nodeName} ✎
+              <span>{identity.nodeName}</span>
+              <Edit3 size={11} style={{ opacity: 0.65 }} />
             </button>
           </p>
         </div>
@@ -157,12 +163,14 @@ export const FieldDesk: React.FC<FieldDeskProps> = ({
 
       {/* Extend Mesh Range Hotspot Prompt for Connecting Peers */}
       {showHotspotPrompt && (
-        <div className="bento-card" style={{ marginBottom: 18, background: 'var(--color-yellow-tint)', padding: '12px 16px' }}>
+        <div className="bento-card" style={{ marginBottom: 18, background: 'rgba(56, 189, 248, 0.05)', borderColor: 'rgba(56, 189, 248, 0.2)', padding: '12px 16px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <span style={{ fontSize: '1.4rem' }}>📶</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div style={{ width: 34, height: 34, borderRadius: 'var(--radius-sm)', background: 'rgba(56, 189, 248, 0.12)', border: '1px solid rgba(56, 189, 248, 0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-blue)', flexShrink: 0 }}>
+                <Wifi size={17} />
+              </div>
               <div>
-                <div style={{ fontWeight: 900, fontSize: '0.92rem' }}>Extend Mesh via Portable Hotspot</div>
+                <div style={{ fontWeight: 800, fontSize: '0.9rem' }}>Extend Mesh via Portable Hotspot</div>
                 <div style={{ fontSize: '0.8rem', color: 'var(--color-ink-muted)', marginTop: 2, maxWidth: 520, lineHeight: 1.4 }}>
                   Turn on your mobile hotspot so nearby devices can join. When peers connect, have them scan your QR code or open <strong>{canonicalAppUrl}</strong> to join the mesh.
                 </div>
@@ -226,16 +234,16 @@ export const FieldDesk: React.FC<FieldDeskProps> = ({
                   width: 52, 
                   height: 52, 
                   borderRadius: 'var(--radius-md)', 
-                  background: transportState.peerCount > 0 ? 'var(--color-green-tint)' : 'var(--color-yellow-tint)',
-                  border: '2px solid var(--color-ink)',
+                  background: transportState.peerCount > 0 ? 'rgba(34, 197, 94, 0.12)' : 'rgba(148, 163, 184, 0.08)',
+                  border: '1px solid var(--color-border)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center'
                 }}>
                   {transportState.peerCount > 0 ? (
-                    <Wifi size={28} color="#73966A" />
+                    <Wifi size={26} color="var(--color-green)" />
                   ) : (
-                    <WifiOff size={28} color="#292D29" />
+                    <WifiOff size={26} color="var(--color-ink-muted)" />
                   )}
                 </div>
               </div>
@@ -261,10 +269,9 @@ export const FieldDesk: React.FC<FieldDeskProps> = ({
               <div style={{ 
                 marginTop: 10, 
                 padding: '10px 14px', 
-                background: '#FFFFFF', 
-                border: '2px solid var(--color-ink)', 
-                borderRadius: 'var(--radius-sm)',
-                boxShadow: '1px 1px 0px var(--color-ink)'
+                background: 'var(--color-paper-dark)', 
+                border: '1px solid var(--color-border)', 
+                borderRadius: 'var(--radius-sm)'
               }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                   <div>
@@ -307,14 +314,13 @@ export const FieldDesk: React.FC<FieldDeskProps> = ({
               <div style={{ 
                 marginTop: 10, 
                 padding: '10px 14px', 
-                background: '#FFF9E6', 
-                border: '2px solid var(--color-ink)', 
-                borderRadius: 'var(--radius-sm)',
-                boxShadow: '1px 1px 0px var(--color-ink)'
+                background: 'rgba(234, 179, 8, 0.08)', 
+                border: '1px solid rgba(234, 179, 8, 0.25)', 
+                borderRadius: 'var(--radius-sm)'
               }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 8 }}>
                   <div>
-                    <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--color-ink)' }}>
+                    <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--color-yellow)' }}>
                       STANDALONE MODE (No host connected)
                     </div>
                     <div style={{ fontSize: '0.72rem', color: 'var(--color-ink-muted)', marginTop: 2 }}>
@@ -355,7 +361,7 @@ export const FieldDesk: React.FC<FieldDeskProps> = ({
                           transport.setHostOverride(null);
                           setShowHostInput(false);
                         }}
-                        style={{ background: '#FFF' }}
+                        style={{ background: 'var(--color-paper-card)' }}
                         title="Reset to browser default origin"
                       >
                         Reset
@@ -730,39 +736,40 @@ export const FieldDesk: React.FC<FieldDeskProps> = ({
 
             {qrDataUrl && (
               <div style={{ 
-                background: '#F7F3E8', 
-                padding: 12, 
-                borderRadius: 8, 
-                border: '2px solid #292D29', 
+                background: '#FFFFFF', 
+                padding: 14, 
+                borderRadius: 'var(--radius-md)', 
+                border: '1px solid rgba(255, 255, 255, 0.2)', 
                 display: 'inline-block',
-                boxShadow: 'var(--shadow-tactile)'
+                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.5)'
               }}>
                 <img src={qrDataUrl} alt="Quick Join QR Code" style={{ width: 220, height: 220, display: 'block' }} />
               </div>
             )}
 
-            <div style={{ marginTop: 12, fontSize: '0.9rem', fontWeight: 900, fontFamily: 'var(--font-mono)', color: '#EA644B', wordBreak: 'break-all' }}>
+            <div style={{ marginTop: 12, fontSize: '0.88rem', fontWeight: 800, fontFamily: 'var(--font-mono)', color: 'var(--color-coral)', wordBreak: 'break-all' }}>
               {qrMode === 'app' ? canonicalAppUrl : `SSID: ${wifiSsid}`}
             </div>
 
             {/* PWA Home Screen Installation Guide */}
             <div style={{
               marginTop: 14,
-              padding: '10px 12px',
-              background: '#FFFFFF',
-              border: '1.5px solid var(--color-ink)',
-              borderRadius: 6,
+              padding: '12px 14px',
+              background: 'var(--color-paper-dark)',
+              border: '1px solid var(--color-border)',
+              borderRadius: 'var(--radius-sm)',
               textAlign: 'left',
-              fontSize: '0.76rem',
-              lineHeight: 1.4
+              fontSize: '0.78rem',
+              lineHeight: 1.5
             }}>
-              <div style={{ fontWeight: 800, marginBottom: 4, color: '#0369A1' }}>
-                📲 Permanent Offline Setup (No Popups Needed):
+              <div style={{ fontWeight: 800, marginBottom: 6, color: 'var(--color-blue)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Download size={14} />
+                <span>Permanent Offline Setup (No Popups Needed):</span>
               </div>
-              <div>• <strong>iPhone (Safari):</strong> Tap <strong>Share (⎋)</strong> → <strong>Add to Home Screen (+)</strong></div>
-              <div>• <strong>Android (Chrome):</strong> Tap <strong>⋮ Menu</strong> → <strong>Install app / Add to Home screen</strong></div>
-              <div style={{ marginTop: 4, color: 'var(--color-ink-muted)', fontStyle: 'italic' }}>
-                Once installed on your home screen, tapping the WAYLINE icon opens full-screen offline instantly every time.
+              <div>• <strong>iPhone (Safari):</strong> Tap <strong>Share</strong> → <strong>Add to Home Screen</strong></div>
+              <div>• <strong>Android (Chrome):</strong> Tap <strong>Menu (three dots)</strong> → <strong>Install app / Add to Home screen</strong></div>
+              <div style={{ marginTop: 6, color: 'var(--color-ink-muted)', fontSize: '0.74rem' }}>
+                Once saved to your home screen, WAYLINE launches in fullscreen offline mode without captive portal prompts.
               </div>
             </div>
 
@@ -772,7 +779,7 @@ export const FieldDesk: React.FC<FieldDeskProps> = ({
                 <a
                   href={canonicalAppUrl.replace(/^https?:\/\//, 'intent://') + `#Intent;scheme=${canonicalAppUrl.startsWith('https') ? 'https' : 'http'};package=com.android.chrome;end`}
                   className="btn-tactile btn-sm"
-                  style={{ textDecoration: 'none', background: '#292D29', color: '#FFF', display: 'inline-block' }}
+                  style={{ textDecoration: 'none', background: 'var(--color-paper-card)', color: 'var(--color-ink)', display: 'inline-block' }}
                 >
                   Open in Chrome (Bypass Sandboxed Webview)
                 </a>
@@ -782,16 +789,20 @@ export const FieldDesk: React.FC<FieldDeskProps> = ({
             {canonicalAppUrl.startsWith('https:') && (
               <div style={{
                 marginTop: 10,
-                padding: '8px 10px',
-                background: '#FEF3C7',
-                border: '1.5px solid #D97706',
-                borderRadius: 6,
-                fontSize: '0.74rem',
-                color: '#92400E',
+                padding: '10px 12px',
+                background: 'rgba(245, 158, 11, 0.08)',
+                border: '1px solid rgba(245, 158, 11, 0.25)',
+                borderRadius: 'var(--radius-sm)',
+                fontSize: '0.76rem',
+                color: 'var(--color-ink)',
                 textAlign: 'left',
-                lineHeight: 1.4
+                lineHeight: 1.45
               }}>
-                🔒 <strong>HTTPS on Mobile:</strong> If Chrome/Safari warns <em>"Connection is not private"</em>, tap <strong>Advanced → Proceed</strong>. Or install the Root CA cert in Settings for trusted WebRTC voice calls.
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 3, fontWeight: 700, color: 'var(--color-yellow)' }}>
+                  <Lock size={13} />
+                  <span>HTTPS on Mobile Browser</span>
+                </div>
+                If Chrome/Safari warns <em>"Connection is not private"</em>, tap <strong>Advanced → Proceed</strong>. Or install the Root CA cert in Settings for trusted WebRTC voice calls.
               </div>
             )}
 
@@ -813,10 +824,10 @@ export const FieldDesk: React.FC<FieldDeskProps> = ({
                         padding: '4px 8px',
                         fontSize: '0.75rem',
                         fontFamily: 'var(--font-mono)',
-                        border: '1.5px solid var(--color-card-border)',
-                        borderRadius: 4,
-                        background: canonicalAppUrl === item.url ? 'var(--color-yellow)' : 'var(--color-paper-card)',
-                        color: canonicalAppUrl === item.url ? '#292D29' : 'var(--color-ink)',
+                        border: canonicalAppUrl === item.url ? '1px solid var(--color-blue)' : '1px solid var(--color-border)',
+                        borderRadius: 'var(--radius-sm)',
+                        background: canonicalAppUrl === item.url ? 'rgba(56, 189, 248, 0.15)' : 'var(--color-paper-card)',
+                        color: canonicalAppUrl === item.url ? '#38BDF8' : 'var(--color-ink)',
                         cursor: 'pointer',
                         textAlign: 'left'
                       }}

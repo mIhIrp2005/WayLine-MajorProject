@@ -47,8 +47,8 @@ export const Navigation: React.FC<NavigationProps> = ({
               width: 36, 
               height: 36, 
               borderRadius: 8, 
-              background: '#EA644B', 
-              border: '2px solid var(--color-card-border)', 
+              background: 'var(--color-coral)', 
+              border: '1px solid var(--color-border)', 
               display: 'flex', 
               alignItems: 'center', 
               justifyContent: 'center'
@@ -291,8 +291,8 @@ export const Navigation: React.FC<NavigationProps> = ({
               width: 8,
               height: 8,
               borderRadius: '50%',
-              background: '#F2D77A',
-              border: '1px solid var(--color-ink)'
+              background: 'var(--color-yellow)',
+              border: '1px solid var(--color-border)'
             }} />
           )}
         </button>

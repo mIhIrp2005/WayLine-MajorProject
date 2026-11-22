@@ -10,7 +10,9 @@ import {
   ShieldCheck,
   Download,
   Lock,
-  KeyRound
+  KeyRound,
+  Check,
+  AlertCircle
 } from 'lucide-react';
 import { LocalIdentity, TransportState } from '../types';
 import { storage } from '../services/storage';
@@ -109,14 +111,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div style={{ marginBottom: 14, fontSize: '0.78rem', fontFamily: 'var(--font-mono)', color: 'var(--color-ink-muted)' }}>
               <div>Node ID: <code>{identity.nodeId}</code></div>
               {identity.fingerprint && (
-                <div style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 4, color: '#0369A1' }}>
-                  <ShieldCheck size={14} color="#0284C7" />
+                <div style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 4, color: 'var(--color-blue)' }}>
+                  <ShieldCheck size={14} color="var(--color-blue)" />
                   <span>ECDSA P-256 Identity: <code>{identity.fingerprint}</code></span>
                 </div>
               )}
               {identity.ecdhPublicKey && (
-                <div style={{ marginTop: 4, fontSize: '0.72rem', color: '#73966A' }}>
-                  <span>✓ ECDH P-256 Forward Secrecy Key active</span>
+                <div style={{ marginTop: 4, fontSize: '0.72rem', color: 'var(--color-green)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <Check size={12} />
+                  <span>ECDH P-256 Forward Secrecy Key active</span>
                 </div>
               )}
             </div>
@@ -130,7 +133,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {isSavingName ? 'Saving...' : 'Update Callsign'}
               </button>
               {saveSuccess && (
-                <span style={{ fontSize: '0.78rem', color: '#73966A', fontWeight: 700 }}>
+                <span style={{ fontSize: '0.78rem', color: 'var(--color-green)', fontWeight: 700 }}>
                   Saved!
                 </span>
               )}
@@ -185,7 +188,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn-tactile btn-sm"
-                style={{ textDecoration: 'none', background: '#E0F2FE', color: '#0369A1' }}
+                style={{ textDecoration: 'none', background: 'rgba(56, 189, 248, 0.12)', color: 'var(--color-blue)', border: '1px solid rgba(56, 189, 248, 0.3)' }}
               >
                 Open HTTPS WebRTC Node
               </a>
@@ -259,7 +262,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   transport.setHostOverride(null);
                   setHostInput('');
                 }}
-                style={{ background: '#FFF' }}
+                style={{ background: 'var(--color-paper-card)' }}
               >
                 Reset Default
               </button>
@@ -268,7 +271,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           <div style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: 'var(--color-ink-muted)' }}>
             Active: <code>{transportState.listeningAddress}</code>
-            {transportState.lastError && <div style={{ color: '#D9534F', marginTop: 4 }}>{transportState.lastError}</div>}
+            {transportState.lastError && <div style={{ color: 'var(--color-coral)', marginTop: 4 }}>{transportState.lastError}</div>}
           </div>
         </div>
 
@@ -290,19 +293,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           <div style={{ 
             marginTop: 14, 
-            padding: '10px 12px', 
-            background: 'var(--color-paper-card)', 
-            border: '1.5px solid var(--color-ink)', 
+            padding: '12px 14px', 
+            background: 'var(--color-paper-dark)', 
+            border: '1px solid var(--color-border)', 
             borderRadius: 'var(--radius-sm)',
             fontSize: '0.78rem',
             fontFamily: 'var(--font-mono)',
             display: 'flex',
             flexDirection: 'column',
-            gap: 4
+            gap: 6
           }}>
             <div>Status: {isOfflineReady ? '100% Precached & Ready' : 'Service worker registering...'}</div>
             <div>Canonical PWA URL: <code>{getCanonicalAppUrl()}</code></div>
-            <div>Secure Context: {typeof window !== 'undefined' && window.isSecureContext ? '✓ Enabled (HTTPS / localhost)' : '⚠ Insecure origin (Microphone blocked by Chrome)'}</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span>Secure Context:</span>
+              {typeof window !== 'undefined' && window.isSecureContext ? (
+                <span style={{ color: 'var(--color-green)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <Check size={13} /> Enabled (HTTPS / localhost)
+                </span>
+              ) : (
+                <span style={{ color: 'var(--color-yellow)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <AlertCircle size={13} /> Insecure origin (Microphone blocked by Chrome)
+                </span>
+              )}
+            </div>
             <div>Local Node Adapter: {transportState.isCompanionConnected ? transportState.listeningAddress : 'Offline / Standalone'}</div>
             <div>Storage Engine: HTML5 IndexedDB (wayline_offline_db)</div>
             <div>Cache Name: wayline-cache-v1</div>
@@ -314,7 +328,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="bento-card col-span-12">
             <div className="card-header">
               <span className="card-title">
-                <Volume2 size={16} color="#EA644B" />
+                <Volume2 size={16} color="var(--color-coral)" />
                 ACOUSTIC COMMUNICATION TESTING FACILITY
               </span>
               <span className="pill pill-yellow">EXPERIMENTAL</span>
@@ -337,8 +351,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {/* Danger Zone: Clear Local Data */}
         <div className="bento-card col-span-12" style={{ borderStyle: 'dashed' }}>
           <div className="card-header">
-            <span className="card-title" style={{ color: '#EA644B' }}>
-              <Trash2 size={16} color="#EA644B" />
+            <span className="card-title" style={{ color: 'var(--color-coral)' }}>
+              <Trash2 size={16} color="var(--color-coral)" />
               LOCAL DATA MANAGEMENT
             </span>
           </div>
@@ -350,7 +364,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <button
               className="btn-tactile btn-sm"
-              style={{ color: '#EA644B' }}
+              style={{ color: 'var(--color-coral)', borderColor: 'rgba(239, 68, 68, 0.3)' }}
               onClick={handleClearData}
             >
               <Trash2 size={14} />

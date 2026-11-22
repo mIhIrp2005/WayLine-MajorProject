@@ -151,7 +151,7 @@ export const SosRadarView: React.FC<SosRadarViewProps> = ({
                 gap: 4
               }}
             >
-              <Compass size={13} color="#292D29" />
+              <Compass size={13} color="currentColor" />
               <span>{compassActive ? `Heading: ${heading}°` : 'Align Compass'}</span>
             </button>
           )}
@@ -424,9 +424,9 @@ export const SosRadarView: React.FC<SosRadarViewProps> = ({
                   marginBottom: 14
                 }}>
                   <div style={{
-                    padding: '8px 10px',
-                    background: '#FFFFFF',
-                    border: '1.5px solid var(--color-ink)',
+                    padding: '10px 12px',
+                    background: 'var(--color-paper-dark)',
+                    border: '1px solid var(--color-border)',
                     borderRadius: 'var(--radius-sm)'
                   }}>
                     <div style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--color-ink-muted)' }}>
@@ -444,15 +444,15 @@ export const SosRadarView: React.FC<SosRadarViewProps> = ({
                   </div>
 
                   <div style={{
-                    padding: '8px 10px',
-                    background: '#FFFFFF',
-                    border: '1.5px solid var(--color-ink)',
+                    padding: '10px 12px',
+                    background: 'var(--color-paper-dark)',
+                    border: '1px solid var(--color-border)',
                     borderRadius: 'var(--radius-sm)'
                   }}>
                     <div style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--color-ink-muted)' }}>
                       ESTIMATED RANGE
                     </div>
-                    <div style={{ fontSize: '1.15rem', fontWeight: 900, marginTop: 2, color: '#EA644B' }}>
+                    <div style={{ fontSize: '1.15rem', fontWeight: 900, marginTop: 2, color: 'var(--color-coral)' }}>
                       {selectedDir.distanceFormatted || selectedDir.wifiProximity}
                     </div>
                   </div>
@@ -460,9 +460,9 @@ export const SosRadarView: React.FC<SosRadarViewProps> = ({
 
                 {/* Radio Link & GPS Coordinates */}
                 <div style={{
-                  padding: '8px 10px',
-                  background: '#FFFFFF',
-                  border: '1.5px solid var(--color-ink)',
+                  padding: '10px 12px',
+                  background: 'var(--color-paper-dark)',
+                  border: '1px solid var(--color-border)',
                   borderRadius: 'var(--radius-sm)',
                   fontSize: '0.78rem',
                   fontFamily: 'var(--font-mono)',

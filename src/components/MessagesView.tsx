@@ -231,11 +231,8 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           {hasPfs ? (
             <span 
-              className="pill" 
+              className="pill pill-blue" 
               style={{ 
-                background: '#E0F2FE', 
-                color: '#0369A1', 
-                border: '1.5px solid #0284C7',
                 fontSize: '0.74rem', 
                 fontWeight: 700,
                 display: 'inline-flex',
@@ -257,8 +254,9 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                 style={{
                   padding: '4px 8px',
                   fontSize: '0.74rem',
-                  background: encryptionKey ? '#73966A' : 'var(--color-paper)',
-                  color: encryptionKey ? '#FFFFFF' : 'var(--color-ink)'
+                  background: encryptionKey ? 'rgba(34, 197, 94, 0.15)' : 'var(--color-paper-card)',
+                  color: encryptionKey ? 'var(--color-green)' : 'var(--color-ink)',
+                  borderColor: encryptionKey ? 'rgba(34, 197, 94, 0.3)' : 'var(--color-border)'
                 }}
                 title="Toggle AES-256 GCM encryption"
               >
@@ -314,7 +312,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                 className={`msg-bubble ${isSelf ? 'outgoing' : 'incoming'} ${m.type === 'SOS' ? 'sos' : ''}`}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                  <span style={{ fontWeight: 800, fontSize: '0.85rem', color: isSelf ? 'var(--color-ink)' : '#EA644B' }}>
+                  <span style={{ fontWeight: 800, fontSize: '0.85rem', color: isSelf ? 'var(--color-ink)' : 'var(--color-coral)' }}>
                     {isSelf ? 'You' : m.senderName}
                   </span>
                   <span style={{ fontSize: '0.7rem', color: 'var(--color-ink-muted)', fontFamily: 'var(--font-mono)' }}>
@@ -325,15 +323,20 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                 <div style={{ fontSize: '0.92rem', lineHeight: 1.4, wordBreak: 'break-word' }}>
                   {isEcdh && (
                     <span title="Forward Secret ECDH" style={{ display: 'inline-flex', verticalAlign: '-2px', marginRight: 5 }}>
-                      <ShieldCheck size={13} style={{ color: '#0284C7' }} />
+                      <ShieldCheck size={13} style={{ color: 'var(--color-blue)' }} />
                     </span>
                   )}
                   {isAes && (
                     <span title="Shared Passphrase AES" style={{ display: 'inline-flex', verticalAlign: '-1px', marginRight: 5 }}>
-                      <Lock size={12} style={{ color: '#73966A' }} />
+                      <Lock size={12} style={{ color: 'var(--color-green)' }} />
                     </span>
                   )}
-                  {isEcdh || isAes ? (decryptedTexts[m.id] || '🔒 Encrypted message...') : m.content}
+                  {isEcdh || isAes ? (decryptedTexts[m.id] || (
+                    <span style={{ opacity: 0.7, fontStyle: 'italic', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <Lock size={12} />
+                      <span>Encrypted message</span>
+                    </span>
+                  )) : m.content}
                 </div>
 
                 <div style={{ 
