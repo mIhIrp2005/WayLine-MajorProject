@@ -68,6 +68,7 @@ export interface EmergencyIncident {
   isLocal: boolean;              // Created on this device vs received from peer
   deliveryStatus: DeliveryStatus;
   acknowledgedBy?: string[];
+  hopCount?: number;             // Mesh radio hops from sender (0 = direct Wi-Fi line-of-sight)
 }
 
 export interface DiscoveredPeer {

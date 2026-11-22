@@ -193,7 +193,8 @@ class WaylineProtocol {
       timestamp,
       status: 'ACTIVE',
       isLocal: true,
-      deliveryStatus: 'SAVED_LOCALLY'
+      deliveryStatus: 'SAVED_LOCALLY',
+      hopCount: 0
     };
 
     this.markSeen(id);

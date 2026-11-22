@@ -386,7 +386,8 @@ class WaylineTransportService {
         timestamp: packet.timestamp,
         status: 'ACTIVE',
         isLocal: false,
-        deliveryStatus: 'TRANSMITTED'
+        deliveryStatus: 'TRANSMITTED',
+        hopCount: packet.hopCount ?? 0
       };
       await storage.saveIncident(incident);
 

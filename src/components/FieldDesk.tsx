@@ -24,6 +24,7 @@ import {
 } from '../types';
 import { getCanonicalAppUrl } from '../services/config';
 import { transport } from '../services/transport';
+import { getIncidentPriority, getIncidentDirection } from '../services/incidentTriage';
 
 interface FieldDeskProps {
   identity: LocalIdentity;
@@ -437,28 +438,40 @@ export const FieldDesk: React.FC<FieldDeskProps> = ({
           <div style={{ flex: 1 }}>
             {activeIncidents.length > 0 ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {activeIncidents.slice(0, 2).map((inc) => (
-                  <div key={inc.id} style={{ 
-                    background: 'var(--color-paper)', 
-                    padding: '10px 12px', 
-                    borderRadius: 'var(--radius-md)', 
-                    border: '1.5px solid var(--color-ink)' 
-                  }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', fontWeight: 800 }}>
-                      <span style={{ color: '#EA644B' }}>[{inc.category}]</span>
-                      <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.72rem' }}>
-                        {new Date(inc.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </span>
+                {activeIncidents.slice(0, 2).map((inc) => {
+                  const priority = getIncidentPriority(inc);
+                  const dir = getIncidentDirection(inc);
+                  return (
+                    <div key={inc.id} style={{ 
+                      background: 'var(--color-paper)', 
+                      padding: '10px 12px', 
+                      borderRadius: 'var(--radius-md)', 
+                      border: '1.5px solid var(--color-ink)' 
+                    }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8rem', fontWeight: 800 }}>
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                          <span className={`pill ${priority.badgeClass}`} style={{ padding: '0px 6px', fontSize: '0.68rem', fontWeight: 900 }}>
+                            {priority.level}
+                          </span>
+                          <span style={{ color: '#EA644B' }}>[{inc.category}]</span>
+                        </div>
+                        <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.72rem' }}>
+                          {new Date(inc.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '0.85rem', fontWeight: 600, marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {inc.description}
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, fontSize: '0.72rem', color: 'var(--color-ink-muted)' }}>
+                        <span style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 4 }}>
+                          <span>{dir.arrow}</span>
+                          <span>{dir.distanceFormatted ? `${dir.distanceFormatted} (${dir.cardinal})` : dir.wifiProximity}</span>
+                        </span>
+                        <span className="pill pill-muted" style={{ padding: '1px 6px' }}>{inc.deliveryStatus}</span>
+                      </div>
                     </div>
-                    <div style={{ fontSize: '0.85rem', fontWeight: 600, marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {inc.description}
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, fontSize: '0.72rem', color: 'var(--color-ink-muted)' }}>
-                      <span>From: {inc.senderName}</span>
-                      <span className="pill pill-muted" style={{ padding: '1px 6px' }}>{inc.deliveryStatus}</span>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', textAlign: 'center', padding: '16px 0' }}>

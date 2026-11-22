@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   ShieldAlert, 
   MapPin, 
@@ -8,12 +8,21 @@ import {
   Radio, 
   Plus, 
   Navigation2,
-  AlertTriangle
+  AlertTriangle,
+  Compass,
+  Wifi,
+  ArrowUpRight,
+  ExternalLink
 } from 'lucide-react';
-import { EmergencyIncident, EmergencyCategory, LocalIdentity } from '../types';
+import { EmergencyIncident, EmergencyCategory, LocalIdentity, GeoLocationData } from '../types';
 import { storage } from '../services/storage';
 import { protocol } from '../services/protocol';
 import { transport } from '../services/transport';
+import { 
+  getIncidentPriority, 
+  getIncidentDirection, 
+  sortIncidents 
+} from '../services/incidentTriage';
 
 interface IncidentsViewProps {
   identity: LocalIdentity;
@@ -30,12 +39,53 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
 }) => {
   const [filterCategory, setFilterCategory] = useState<string>('ALL');
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
+  const [sortBy, setSortBy] = useState<'PRIORITY' | 'DISTANCE' | 'TIME'>('PRIORITY');
+  const [userLocation, setUserLocation] = useState<GeoLocationData | null>(null);
+  const [locating, setLocating] = useState<boolean>(false);
+
+  useEffect(() => {
+    // Acquire responder location for live distance & bearing calculation
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          setUserLocation({
+            latitude: Number(pos.coords.latitude.toFixed(6)),
+            longitude: Number(pos.coords.longitude.toFixed(6)),
+            accuracy: Math.round(pos.coords.accuracy),
+            timestamp: pos.timestamp
+          });
+        },
+        () => {},
+        { enableHighAccuracy: true, timeout: 6000 }
+      );
+    }
+  }, []);
+
+  const handleRefreshLocation = () => {
+    if (!navigator.geolocation) return;
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        setUserLocation({
+          latitude: Number(pos.coords.latitude.toFixed(6)),
+          longitude: Number(pos.coords.longitude.toFixed(6)),
+          accuracy: Math.round(pos.coords.accuracy),
+          timestamp: pos.timestamp
+        });
+        setLocating(false);
+      },
+      () => setLocating(false),
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
 
   const filteredIncidents = incidents.filter(i => {
     if (filterCategory !== 'ALL' && i.category !== filterCategory) return false;
     if (filterStatus !== 'ALL' && i.status !== filterStatus) return false;
     return true;
   });
+
+  const sortedIncidents = sortIncidents(filteredIncidents, userLocation, sortBy);
 
   const handleResolveIncident = async (incident: EmergencyIncident) => {
     const newStatus = incident.status === 'ACTIVE' ? 'RESOLVED' : 'ACTIVE';
@@ -76,7 +126,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
         </button>
       </div>
 
-      {/* Filter Toolbar */}
+      {/* Filter and Triage Toolbar */}
       <div style={{ 
         display: 'flex', 
         gap: 8, 
@@ -133,13 +183,47 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
           <option value="RESOLVED">Resolved</option>
         </select>
 
-        <span style={{ fontSize: '0.75rem', color: 'var(--color-ink-muted)', fontFamily: 'var(--font-mono)' }}>
-          ({filteredIncidents.length}/{incidents.length})
-        </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', fontWeight: 800, marginLeft: 'auto' }}>
+          <Compass size={14} color="#EA644B" />
+          <span>SORT:</span>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as any)}
+            style={{
+              padding: '6px 10px',
+              border: '1.5px solid var(--color-ink)',
+              borderRadius: 'var(--radius-sm)',
+              background: 'var(--color-paper)',
+              fontSize: '0.82rem',
+              fontWeight: 700
+            }}
+          >
+            <option value="PRIORITY">Priority (Urgency + Proximity)</option>
+            <option value="DISTANCE">Distance (Closest)</option>
+            <option value="TIME">Newest First</option>
+          </select>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleRefreshLocation}
+          className="btn-tactile btn-sm"
+          disabled={locating}
+          title="Update your current device GPS for real-time bearing and distance calculation"
+          style={{
+            background: userLocation ? 'var(--color-green-tint)' : 'var(--color-paper)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 4
+          }}
+        >
+          <Navigation2 size={13} color={userLocation ? '#73966A' : 'var(--color-ink)'} />
+          <span>{locating ? 'Locating...' : userLocation ? 'GPS Active' : 'Acquire GPS'}</span>
+        </button>
       </div>
 
       {/* Incident Cards */}
-      {filteredIncidents.length === 0 ? (
+      {sortedIncidents.length === 0 ? (
         <div className="bento-card" style={{ textAlign: 'center', padding: '48px 24px' }}>
           <CheckCircle2 size={40} color="#73966A" style={{ margin: '0 auto 12px' }} />
           <h3 style={{ fontSize: '1.2rem', fontWeight: 900 }}>No Incidents In Selected Filter</h3>
@@ -149,22 +233,36 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {filteredIncidents.map((incident) => {
+          {sortedIncidents.map((incident) => {
             const isSelf = incident.senderId === identity.nodeId;
+            const priority = getIncidentPriority(incident, userLocation);
+            const dir = getIncidentDirection(incident, userLocation);
+
             return (
               <div 
                 key={incident.id} 
-                className={`bento-card ${incident.status === 'ACTIVE' ? 'coral-tint' : ''}`}
+                className={`bento-card ${incident.status === 'ACTIVE' ? (priority.level === 'P1' ? 'coral-tint' : '') : ''}`}
                 style={{ padding: '20px' }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    {/* Priority Tier Badge */}
+                    <span 
+                      className={`pill ${priority.badgeClass}`}
+                      title={priority.reason}
+                      style={{ fontWeight: 900 }}
+                    >
+                      {priority.label}
+                    </span>
+
                     <span className={`pill ${getCategoryBadgeClass(incident.category)}`}>
                       {incident.category}
                     </span>
+
                     <span className={`pill ${incident.status === 'ACTIVE' ? 'pill-coral' : 'pill-green'}`}>
                       {incident.status}
                     </span>
+
                     {isSelf && (
                       <span className="pill pill-muted">
                         ORIGINATED ON THIS DEVICE
@@ -183,29 +281,68 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                   </p>
                 </div>
 
-                {/* Location Box */}
-                {incident.location ? (
-                  <div style={{ 
-                    marginTop: 12, 
-                    padding: '8px 12px', 
-                    background: 'var(--color-paper)', 
-                    border: '1.5px solid var(--color-ink)', 
-                    borderRadius: 'var(--radius-sm)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    fontSize: '0.8rem',
-                    fontFamily: 'var(--font-mono)'
-                  }}>
-                    <MapPin size={15} color="#EA644B" />
-                    <span>Coordinates: {incident.location.latitude}, {incident.location.longitude}</span>
-                    <span style={{ color: 'var(--color-ink-muted)' }}>(±{incident.location.accuracy}m accuracy)</span>
+                {/* Priority Direction & Range Radar Box */}
+                <div style={{ 
+                  marginTop: 12, 
+                  padding: '10px 14px', 
+                  background: 'var(--color-paper)', 
+                  border: '1.5px solid var(--color-ink)', 
+                  borderRadius: 'var(--radius-sm)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 10
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    {/* Direction Compass Arrow */}
+                    <div style={{
+                      width: 40,
+                      height: 40,
+                      borderRadius: '50%',
+                      background: priority.level === 'P1' ? 'var(--color-coral-tint)' : 'var(--color-yellow-tint)',
+                      border: '2px solid var(--color-ink)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: '1.3rem',
+                      fontWeight: 900
+                    }}>
+                      {dir.arrow}
+                    </div>
+
+                    <div>
+                      <div style={{ fontSize: '0.88rem', fontWeight: 900, display: 'flex', alignItems: 'center', gap: 6 }}>
+                        {dir.distanceFormatted ? (
+                          <span>Vector: <strong>{dir.distanceFormatted}</strong> away ({dir.cardinal} • {dir.bearingDegrees}°)</span>
+                        ) : (
+                          <span>Proximity: <strong>{dir.wifiProximity}</strong></span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: '0.74rem', color: 'var(--color-ink-muted)', fontFamily: 'var(--font-mono)', marginTop: 2 }}>
+                        Radio Range: {dir.wifiProximity}
+                      </div>
+                    </div>
                   </div>
-                ) : (
-                  <div style={{ marginTop: 10, fontSize: '0.75rem', color: 'var(--color-ink-muted)' }}>
-                    No GPS coordinates attached.
-                  </div>
-                )}
+
+                  {incident.location && (
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <div style={{ fontSize: '0.72rem', fontFamily: 'var(--font-mono)', color: 'var(--color-ink-muted)' }}>
+                        {incident.location.latitude}, {incident.location.longitude} (±{incident.location.accuracy}m)
+                      </div>
+                      <a
+                        href={`https://www.google.com/maps/dir/?api=1&destination=${incident.location.latitude},${incident.location.longitude}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn-tactile btn-sm"
+                        style={{ textDecoration: 'none', background: 'var(--color-paper-card)', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                      >
+                        <ExternalLink size={12} />
+                        Maps
+                      </a>
+                    </div>
+                  )}
+                </div>
 
                 {/* Footer Actions */}
                 <div style={{ 
