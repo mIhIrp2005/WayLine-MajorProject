@@ -12,7 +12,8 @@ import {
   Compass,
   Wifi,
   ArrowUpRight,
-  ExternalLink
+  ExternalLink,
+  List
 } from 'lucide-react';
 import { EmergencyIncident, EmergencyCategory, LocalIdentity, GeoLocationData } from '../types';
 import { storage } from '../services/storage';
@@ -23,6 +24,7 @@ import {
   getIncidentDirection, 
   sortIncidents 
 } from '../services/incidentTriage';
+import { SosRadarView } from './SosRadarView';
 
 interface IncidentsViewProps {
   identity: LocalIdentity;
@@ -37,6 +39,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
   onOpenSos,
   onIncidentUpdated
 }) => {
+  const [viewMode, setViewMode] = useState<'list' | 'radar'>('list');
   const [filterCategory, setFilterCategory] = useState<string>('ALL');
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
   const [sortBy, setSortBy] = useState<'PRIORITY' | 'DISTANCE' | 'TIME'>('PRIORITY');
@@ -115,16 +118,79 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
       <div className="page-header">
         <div className="page-title-group">
           <h1>Emergency Incident Log</h1>
-          <p>Triage registry of distress alerts on this local network</p>
+          <p>Triage registry & proximity radar of distress alerts on this local network</p>
         </div>
-        <button 
-          className="btn-tactile btn-coral"
-          onClick={onOpenSos}
-        >
-          <Plus size={16} />
-          Report Emergency
-        </button>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{
+            display: 'inline-flex',
+            background: 'var(--color-paper-card)',
+            border: '2px solid var(--color-ink)',
+            borderRadius: 'var(--radius-sm)',
+            padding: 2,
+            boxShadow: '1px 1px 0px var(--color-ink)'
+          }}>
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              style={{
+                padding: '6px 10px',
+                fontSize: '0.78rem',
+                fontWeight: 800,
+                border: 'none',
+                borderRadius: 'calc(var(--radius-sm) - 2px)',
+                background: viewMode === 'list' ? 'var(--color-yellow)' : 'transparent',
+                color: 'var(--color-ink)',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5
+              }}
+            >
+              <List size={14} />
+              <span>List</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('radar')}
+              style={{
+                padding: '6px 10px',
+                fontSize: '0.78rem',
+                fontWeight: 800,
+                border: 'none',
+                borderRadius: 'calc(var(--radius-sm) - 2px)',
+                background: viewMode === 'radar' ? 'var(--color-coral)' : 'transparent',
+                color: viewMode === 'radar' ? '#FFFFFF' : 'var(--color-ink)',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5
+              }}
+            >
+              <Compass size={14} />
+              <span>Proximity Radar</span>
+            </button>
+          </div>
+
+          <button 
+            className="btn-tactile btn-coral"
+            onClick={onOpenSos}
+          >
+            <Plus size={16} />
+            Report Emergency
+          </button>
+        </div>
       </div>
+
+      {viewMode === 'radar' ? (
+        <SosRadarView
+          incidents={incidents}
+          userLocation={userLocation}
+          onResolveIncident={handleResolveIncident}
+          onRefreshLocation={handleRefreshLocation}
+          locating={locating}
+        />
+      ) : (
+        <>
 
       {/* Filter and Triage Toolbar */}
       <div style={{ 
@@ -371,6 +437,8 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
             );
           })}
         </div>
+      )}
+      </>
       )}
     </div>
   );

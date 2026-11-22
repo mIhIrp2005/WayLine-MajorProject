@@ -12,7 +12,8 @@ import {
   QrCode, 
   X,
   Copy,
-  Check
+  Check,
+  Compass
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { 
@@ -484,14 +485,26 @@ export const FieldDesk: React.FC<FieldDeskProps> = ({
             )}
           </div>
 
-          <button 
-            className="btn-tactile btn-coral"
-            style={{ width: '100%', marginTop: 14 }}
-            onClick={onOpenSos}
-          >
-            <ShieldAlert size={16} />
-            ACTIVATE DISTRESS BEACON
-          </button>
+          <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+            <button 
+              className="btn-tactile btn-coral"
+              style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+              onClick={onOpenSos}
+            >
+              <ShieldAlert size={15} />
+              <span>ACTIVATE SOS</span>
+            </button>
+            <button
+              type="button"
+              className="btn-tactile"
+              style={{ background: 'var(--color-yellow)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+              onClick={() => onNavigateTab('incidents')}
+              title="Open tactical proximity radar scope and triage log"
+            >
+              <Compass size={15} />
+              <span>RADAR HUD</span>
+            </button>
+          </div>
         </div>
 
         {/* Medium Tile 1: Messages Preview (Span 6) */}
