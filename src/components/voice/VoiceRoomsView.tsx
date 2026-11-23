@@ -136,7 +136,7 @@ export const VoiceRoomsView: React.FC = () => {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <div style={{ background: 'var(--color-yellow)', padding: 6, borderRadius: 6, border: '1.5px solid var(--color-ink)', display: 'inline-flex' }}>
+                <div style={{ background: 'var(--color-yellow-tint)', padding: 6, borderRadius: 6, border: '1px solid var(--color-yellow-border)', display: 'inline-flex' }}>
                   <Radio size={20} color="var(--color-ink)" />
                 </div>
                 <h3 id="voice-channel-modal-title" style={{ margin: 0, fontSize: '1.15rem', fontWeight: 900 }}>New Voice Channel</h3>
@@ -265,11 +265,11 @@ export const VoiceRoomsView: React.FC = () => {
                   key={p.peerId}
                   style={{
                     background: 'var(--color-paper)',
-                    border: '1.5px solid var(--color-card-border)',
+                    border: '1px solid var(--color-border)',
                     borderRadius: 8,
                     padding: '10px 8px',
                     textAlign: 'center',
-                    boxShadow: isSpeaking ? '0 0 0 2px var(--color-green)' : '1px 1px 0px var(--shadow-tactile)',
+                    boxShadow: isSpeaking ? '0 0 0 2px var(--color-green)' : 'var(--shadow-tactile)',
                     transition: 'box-shadow 0.15s ease'
                   }}
                 >
@@ -332,7 +332,7 @@ export const VoiceRoomsView: React.FC = () => {
         </h3>
 
         {roomsList.length === 0 ? (
-          <div className="bento-card" style={{ background: 'var(--color-paper-card)', border: '2px solid var(--color-card-border)', textAlign: 'center', padding: '32px 16px', color: 'var(--color-ink-muted)' }}>
+          <div className="bento-card" style={{ textAlign: 'center', padding: '28px 16px', color: 'var(--color-ink-muted)' }}>
             <Radio size={36} color="var(--color-ink-muted)" style={{ margin: '0 auto 12px auto' }} />
             <h4 style={{ margin: '0 0 6px 0', fontSize: 15, fontWeight: 700, color: 'var(--color-ink)' }}>No Active Voice Rooms</h4>
             <p style={{ margin: 0, fontSize: 13, lineHeight: 1.4 }}>

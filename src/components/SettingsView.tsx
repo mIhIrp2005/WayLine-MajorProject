@@ -12,7 +12,9 @@ import {
   Lock,
   KeyRound,
   Check,
-  AlertCircle
+  AlertCircle,
+  Sun,
+  Moon
 } from 'lucide-react';
 import { LocalIdentity, TransportState } from '../types';
 import { storage } from '../services/storage';
@@ -23,6 +25,8 @@ interface SettingsViewProps {
   identity: LocalIdentity;
   transportState: TransportState;
   isOfflineReady: boolean;
+  theme?: 'light' | 'dark';
+  onSetTheme?: (t: 'light' | 'dark') => void;
   onIdentityUpdated: (newIdentity: LocalIdentity) => void;
   onDataCleared: () => void;
   onOpenAcousticLab?: () => void;
@@ -32,6 +36,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   identity,
   transportState,
   isOfflineReady,
+  theme = 'light',
+  onSetTheme,
   onIdentityUpdated,
   onDataCleared,
   onOpenAcousticLab
@@ -78,6 +84,93 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 16 }}>
         
+        {/* Appearance & Theme Toggle Card */}
+        <div className="bento-card col-span-12">
+          <div className="card-header">
+            <span className="card-title">
+              {theme === 'dark' ? <Moon size={16} color="var(--color-blue)" /> : <Sun size={16} color="var(--color-yellow)" />}
+              APPEARANCE & THEME
+            </span>
+            <span className="pill pill-blue">
+              {theme === 'dark' ? 'DARK (TACTICAL)' : 'CREAMY LIGHT (DEFAULT)'}
+            </span>
+          </div>
+
+          <p style={{ fontSize: '0.84rem', color: 'var(--color-ink-muted)', marginBottom: 14, lineHeight: 1.45 }}>
+            Choose your preferred interface theme. The default <strong>Creamy Light Theme</strong> uses a soft warm paper palette to eliminate blue glare and eye strain; the <strong>Dark Theme</strong> provides a low-light tactical scope to save battery and reduce night-time eye fatigue.
+          </p>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+            <button
+              type="button"
+              className="btn-tactile"
+              onClick={() => onSetTheme?.('light')}
+              style={{
+                padding: '12px 14px',
+                justifyContent: 'flex-start',
+                background: theme === 'light' ? 'var(--color-paper-dark)' : 'var(--color-paper-card)',
+                borderColor: theme === 'light' ? 'var(--color-blue)' : 'var(--color-border)',
+                borderWidth: theme === 'light' ? 2 : 1,
+                boxShadow: theme === 'light' ? 'var(--shadow-tactile)' : 'none',
+                cursor: 'pointer'
+              }}
+            >
+              <div style={{
+                width: 28,
+                height: 28,
+                borderRadius: 'var(--radius-sm)',
+                background: 'rgba(245, 158, 11, 0.12)',
+                border: '1px solid rgba(245, 158, 11, 0.25)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: 'var(--color-yellow)',
+                flexShrink: 0
+              }}>
+                <Sun size={16} />
+              </div>
+              <div style={{ textAlign: 'left' }}>
+                <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>Creamy Light (Default)</div>
+                <div style={{ fontSize: '0.72rem', color: 'var(--color-ink-muted)', marginTop: 2 }}>Soft warm cream canvas & zero eye glare</div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              className="btn-tactile"
+              onClick={() => onSetTheme?.('dark')}
+              style={{
+                padding: '12px 14px',
+                justifyContent: 'flex-start',
+                background: theme === 'dark' ? 'var(--color-paper-dark)' : 'var(--color-paper-card)',
+                borderColor: theme === 'dark' ? 'var(--color-blue)' : 'var(--color-border)',
+                borderWidth: theme === 'dark' ? 2 : 1,
+                boxShadow: theme === 'dark' ? 'var(--shadow-tactile)' : 'none',
+                cursor: 'pointer'
+              }}
+            >
+              <div style={{
+                width: 28,
+                height: 28,
+                borderRadius: 'var(--radius-sm)',
+                background: 'rgba(59, 130, 246, 0.12)',
+                border: '1px solid rgba(59, 130, 246, 0.25)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: 'var(--color-blue)',
+                flexShrink: 0
+              }}>
+                <Moon size={16} />
+              </div>
+              <div style={{ textAlign: 'left' }}>
+                <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>Dark Theme</div>
+                <div style={{ fontSize: '0.72rem', color: 'var(--color-ink-muted)', marginTop: 2 }}>Obsidian low-light tactical scope</div>
+              </div>
+            </button>
+          </div>
+        </div>
+
         {/* Node Identity Card */}
         <div className="bento-card">
           <div className="card-header">

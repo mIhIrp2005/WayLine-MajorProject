@@ -1,7 +1,81 @@
 /* WAYLINE — Mission-Critical Tactical Design System */
 /* Clean, high-contrast, professional emergency dispatch & mesh interface */
 
-:root {
+:root, [data-theme="light"] {
+  /* Warm Soothing Cream Palette (Default — Eye-Friendly) */
+  --color-paper: #F4F0E8;            /* Soft warm cream canvas — zero glare */
+  --color-paper-card: #FCFAF6;       /* Warm ivory / porcelain surface card */
+  --color-paper-dark: #EBE5D8;       /* Warm sand / linen elevated hover */
+  --color-paper-darker: #E4DDD0;     /* Warm muted inset panels & inputs */
+  --color-paper-darkest: #D9D1C2;    /* Deep warm inset */
+
+  --color-ink: #23201B;              /* Warm espresso charcoal primary text */
+  --color-ink-muted: #666158;        /* Warm muted slate secondary text */
+  --color-ink-light: #8F887D;        /* Warm tertiary text */
+
+  /* Precision Signal Accents (Calibrated for warm surfaces) */
+  --color-coral: #D9383A;            /* Terracotta emergency signal */
+  --color-coral-hover: #B8282A;
+  --color-coral-tint: rgba(217, 56, 58, 0.08);
+  --color-coral-border: rgba(217, 56, 58, 0.25);
+
+  --color-green: #1F834D;            /* Forest / sage green operational */
+  --color-green-hover: #16663B;
+  --color-green-tint: rgba(31, 131, 77, 0.08);
+  --color-green-border: rgba(31, 131, 77, 0.25);
+
+  --color-yellow: #C67605;           /* Warm ochre amber warning */
+  --color-yellow-hover: #A35F02;
+  --color-yellow-tint: rgba(198, 118, 5, 0.08);
+  --color-yellow-border: rgba(198, 118, 5, 0.25);
+
+  --color-blue: #2563EB;             /* Telemetry blue */
+  --color-blue-hover: #1D4ED8;
+  --color-blue-tint: rgba(37, 99, 235, 0.08);
+  --color-blue-border: rgba(37, 99, 235, 0.25);
+
+  --color-lavender: #7C3AED;
+  --color-lavender-tint: rgba(124, 58, 237, 0.08);
+
+  /* Clean Warm Structural Borders */
+  --color-border: #E0D8C8;           /* Soft linen border */
+  --color-border-subtle: rgba(35, 32, 27, 0.06);
+  --color-border-dark: #CDC4B2;      /* Medium linen border */
+  --color-card-border: #E0D8C8;
+  --color-control-border: #CDC4B2;
+  --color-dot-pattern: rgba(35, 32, 27, 0.04);
+
+  /* Message bubbles */
+  --color-bubble-out-bg: #E8E2D2;     /* Warm soft linen sand */
+  --color-bubble-out-border: #D5CCBA;
+  --color-bubble-out-text: #23201B;
+  --color-bubble-in-bg: #FCFAF6;      /* Warm porcelain */
+  --color-bubble-in-border: #E0D8C8;
+  --color-bubble-in-text: #23201B;
+
+  /* Button tactile base */
+  --color-btn-bg: #FCFAF6;
+  --color-btn-hover: #EBE5D8;
+  --color-btn-border: #CDC4B2;
+
+  /* Refined Soft Warm Shadows */
+  --shadow-tactile: 0 1px 3px 0 rgba(35, 32, 27, 0.08), 0 1px 2px -1px rgba(35, 32, 27, 0.05);
+  --shadow-tactile-lg: 0 10px 25px -5px rgba(35, 32, 27, 0.1), 0 8px 10px -6px rgba(35, 32, 27, 0.06);
+  --selection-bg: #2563EB;
+  --selection-color: #FFFFFF;
+
+  /* Typography */
+  --font-mono: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  /* Border Radii */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+}
+
+[data-theme="dark"] {
   /* Obsidian & Precision Tactical Slate Palette */
   --color-paper: #090D14;            /* Canvas background */
   --color-paper-card: #111722;       /* Surface card */
@@ -45,21 +119,24 @@
   --color-control-border: #334155;
   --color-dot-pattern: rgba(255, 255, 255, 0.04);
 
+  /* Message bubbles */
+  --color-bubble-out-bg: #1E293B;
+  --color-bubble-out-border: #334155;
+  --color-bubble-out-text: #F8FAFC;
+  --color-bubble-in-bg: #111722;
+  --color-bubble-in-border: #1E293B;
+  --color-bubble-in-text: #E2E8F0;
+
+  /* Button tactile base */
+  --color-btn-bg: #1A2232;
+  --color-btn-hover: #242E40;
+  --color-btn-border: #334155;
+
   /* Refined Elevation Shadows */
   --shadow-tactile: 0 1px 3px 0 rgba(0, 0, 0, 0.35), 0 1px 2px -1px rgba(0, 0, 0, 0.35);
   --shadow-tactile-lg: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5);
   --selection-bg: #2563EB;
   --selection-color: #FFFFFF;
-
-  /* Typography */
-  --font-mono: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-
-  /* Border Radii */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 18px;
 }
 
 * {
@@ -134,6 +211,31 @@ body {
   width: 100%;
 }
 
+@media (max-width: 899px) {
+  .app-container {
+    flex-direction: column;
+  }
+}
+
+/* Mobile Sticky Top Header */
+.mobile-top-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: var(--color-paper-card);
+  border-bottom: 1px solid var(--color-border);
+  position: sticky;
+  top: 0;
+  z-index: 40;
+}
+
+@media (min-width: 900px) {
+  .mobile-top-header {
+    display: none;
+  }
+}
+
 /* Desktop Sidebar Navigation */
 .desktop-nav {
   display: none;
@@ -174,7 +276,7 @@ body {
   font-size: 0.65rem;
   font-family: var(--font-mono);
   background: var(--color-green-tint);
-  color: #34D399;
+  color: var(--color-green);
   padding: 2px 7px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-green-border);
@@ -261,13 +363,14 @@ body {
 }
 
 .mobile-nav-item.active {
-  color: #F8FAFC;
+  color: var(--color-ink);
+  font-weight: 700;
 }
 
 /* Main Content Area */
 .main-viewport {
   flex: 1;
-  padding: 18px 14px calc(80px + env(safe-area-inset-bottom, 16px));
+  padding: 10px 10px calc(76px + env(safe-area-inset-bottom, 16px));
   max-width: 1400px;
   margin: 0 auto;
   width: 100%;
@@ -275,7 +378,7 @@ body {
 
 @media (min-width: 900px) {
   .main-viewport {
-    padding: 32px 40px;
+    padding: 24px 32px;
   }
 }
 
@@ -284,41 +387,55 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 24px;
+  margin-bottom: 10px;
   flex-wrap: wrap;
-  gap: 14px;
+  gap: 8px;
+}
+
+@media (min-width: 900px) {
+  .page-header {
+    margin-bottom: 16px;
+    gap: 14px;
+  }
 }
 
 .page-title-group h1 {
-  font-size: 1.65rem;
-  font-weight: 800;
+  font-size: 1.25rem;
+  font-weight: 900;
   letter-spacing: -0.025em;
   color: var(--color-ink);
 }
 
+@media (min-width: 900px) {
+  .page-title-group h1 {
+    font-size: 1.6rem;
+  }
+}
+
 .page-title-group p {
   color: var(--color-ink-muted);
-  font-size: 0.88rem;
-  margin-top: 3px;
+  font-size: 0.8rem;
+  margin-top: 2px;
 }
 
 /* Bento Grid System */
 .bento-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 16px;
+  gap: 10px;
 }
 
 @media (min-width: 680px) {
   .bento-grid {
     grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
   }
 }
 
 @media (min-width: 1100px) {
   .bento-grid {
     grid-template-columns: repeat(12, 1fr);
-    gap: 20px;
+    gap: 16px;
   }
   
   .col-span-12 { grid-column: span 12; }
@@ -334,14 +451,21 @@ body {
 .bento-card {
   background: var(--color-paper-card);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  padding: 20px;
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
   box-shadow: var(--shadow-tactile);
   display: flex;
   flex-direction: column;
   position: relative;
   overflow: hidden;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+@media (min-width: 900px) {
+  .bento-card {
+    border-radius: var(--radius-lg);
+    padding: 18px;
+  }
 }
 
 .bento-card.coral-tint {
@@ -404,18 +528,18 @@ body {
   font-weight: 600;
   letter-spacing: 0.01em;
   color: var(--color-ink);
-  background: var(--color-paper-dark);
-  border: 1px solid var(--color-border-dark);
+  background: var(--color-btn-bg);
+  border: 1px solid var(--color-btn-border);
   border-radius: var(--radius-md);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
   cursor: pointer;
   transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
   text-decoration: none;
 }
 
 .btn-tactile:hover {
-  background: #242E40;
-  border-color: #475569;
+  background: var(--color-btn-hover);
+  border-color: var(--color-border-dark);
   transform: translateY(-1px);
 }
 
@@ -457,13 +581,13 @@ body {
 }
 
 .btn-yellow {
-  background: #2D2415;
-  color: #FBBF24;
+  background: var(--color-yellow-tint);
+  color: var(--color-yellow);
   border-color: var(--color-yellow-border);
 }
 
 .btn-yellow:hover {
-  background: #3B2E18;
+  background: rgba(245, 158, 11, 0.2);
   border-color: var(--color-yellow);
 }
 
@@ -489,25 +613,25 @@ body {
 
 .pill-green {
   background: var(--color-green-tint);
-  color: #34D399;
+  color: var(--color-green);
   border: 1px solid var(--color-green-border);
 }
 
 .pill-yellow {
   background: var(--color-yellow-tint);
-  color: #FBBF24;
+  color: var(--color-yellow);
   border: 1px solid var(--color-yellow-border);
 }
 
 .pill-coral {
   background: var(--color-coral-tint);
-  color: #F87171;
+  color: var(--color-coral);
   border: 1px solid var(--color-coral-border);
 }
 
 .pill-blue {
   background: var(--color-blue-tint);
-  color: #60A5FA;
+  color: var(--color-blue);
   border: 1px solid var(--color-blue-border);
 }
 
@@ -640,23 +764,23 @@ textarea:focus {
 }
 
 .msg-bubble.outgoing {
-  background: #1E293B;
-  border: 1px solid #334155;
+  background: var(--color-bubble-out-bg);
+  border: 1px solid var(--color-bubble-out-border);
   margin-left: auto;
-  color: #F8FAFC;
+  color: var(--color-bubble-out-text);
 }
 
 .msg-bubble.incoming {
-  background: #111722;
-  border: 1px solid #1E293B;
+  background: var(--color-bubble-in-bg);
+  border: 1px solid var(--color-bubble-in-border);
   margin-right: auto;
-  color: #E2E8F0;
+  color: var(--color-bubble-in-text);
 }
 
 .msg-bubble.sos {
-  background: rgba(239, 68, 68, 0.12);
-  border: 1px solid rgba(239, 68, 68, 0.35);
-  color: #FCA5A5;
+  background: var(--color-coral-tint);
+  border: 1px solid var(--color-coral-border);
+  color: var(--color-coral);
 }
 
 /* Messages View Layout */

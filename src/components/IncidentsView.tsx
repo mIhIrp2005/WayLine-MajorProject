@@ -124,10 +124,10 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
           <div style={{
             display: 'inline-flex',
             background: 'var(--color-paper-card)',
-            border: '2px solid var(--color-ink)',
+            border: '1px solid var(--color-border)',
             borderRadius: 'var(--radius-sm)',
             padding: 2,
-            boxShadow: '1px 1px 0px var(--color-ink)'
+            boxShadow: 'var(--shadow-tactile)'
           }}>
             <button
               type="button"
@@ -201,7 +201,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
         marginBottom: 16, 
         padding: '10px 12px', 
         background: 'var(--color-paper-card)', 
-        border: '2px solid var(--color-ink)', 
+        border: '1px solid var(--color-border)', 
         borderRadius: 'var(--radius-md)',
         boxShadow: 'var(--shadow-tactile)'
       }}>
@@ -216,7 +216,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
           style={{
             flex: '1 1 120px',
             padding: '6px 10px',
-            border: '1.5px solid var(--color-ink)',
+            border: '1px solid var(--color-border)',
             borderRadius: 'var(--radius-sm)',
             background: 'var(--color-paper)',
             fontSize: '0.82rem',
@@ -237,7 +237,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
           style={{
             flex: '1 1 120px',
             padding: '6px 10px',
-            border: '1.5px solid var(--color-ink)',
+            border: '1px solid var(--color-border)',
             borderRadius: 'var(--radius-sm)',
             background: 'var(--color-paper)',
             fontSize: '0.82rem',
@@ -250,14 +250,14 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
         </select>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', fontWeight: 800, marginLeft: 'auto' }}>
-          <Compass size={14} color="#EA644B" />
+          <Compass size={14} color="var(--color-coral)" />
           <span>SORT:</span>
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as any)}
             style={{
               padding: '6px 10px',
-              border: '1.5px solid var(--color-ink)',
+              border: '1px solid var(--color-border)',
               borderRadius: 'var(--radius-sm)',
               background: 'var(--color-paper)',
               fontSize: '0.82rem',
@@ -352,7 +352,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                   marginTop: 12, 
                   padding: '10px 14px', 
                   background: 'var(--color-paper)', 
-                  border: '1.5px solid var(--color-ink)', 
+                  border: '1px solid var(--color-border)', 
                   borderRadius: 'var(--radius-sm)',
                   display: 'flex',
                   justifyContent: 'space-between',
@@ -367,7 +367,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                       height: 40,
                       borderRadius: '50%',
                       background: priority.level === 'P1' ? 'var(--color-coral-tint)' : 'var(--color-yellow-tint)',
-                      border: '2px solid var(--color-ink)',
+                      border: '1px solid var(--color-border)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',

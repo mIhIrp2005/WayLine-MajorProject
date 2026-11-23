@@ -33,6 +33,43 @@ export const App: React.FC = () => {
   const [isSosOpen, setIsSosOpen] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [showInstallBanner, setShowInstallBanner] = useState(false);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      return (localStorage.getItem('wayline_theme') as 'light' | 'dark') || 'light';
+    } catch {
+      return 'light';
+    }
+  });
+
+  const toggleTheme = useCallback(() => {
+    setTheme(prev => {
+      const next = prev === 'light' ? 'dark' : 'light';
+      try {
+        localStorage.setItem('wayline_theme', next);
+      } catch {}
+      document.documentElement.setAttribute('data-theme', next);
+      const meta = document.getElementById('meta-theme-color');
+      if (meta) meta.setAttribute('content', next === 'dark' ? '#090D14' : '#F4F0E8');
+      return next;
+    });
+  }, []);
+
+  const setThemeExplicit = useCallback((newTheme: 'light' | 'dark') => {
+    setTheme(newTheme);
+    try {
+      localStorage.setItem('wayline_theme', newTheme);
+    } catch {}
+    document.documentElement.setAttribute('data-theme', newTheme);
+    const meta = document.getElementById('meta-theme-color');
+    if (meta) meta.setAttribute('content', newTheme === 'dark' ? '#090D14' : '#F4F0E8');
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    const meta = document.getElementById('meta-theme-color');
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#090D14' : '#F4F0E8');
+  }, [theme]);
+
   const isStandalone = typeof window !== 'undefined' && (
     window.matchMedia('(display-mode: standalone)').matches ||
     (window.navigator as any).standalone === true
@@ -138,49 +175,38 @@ export const App: React.FC = () => {
         <div style={{
           background: 'var(--color-paper-card)',
           color: 'var(--color-ink)',
-          padding: '10px 16px',
+          padding: '6px 12px',
           borderBottom: '1px solid var(--color-border)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 12,
-          fontSize: '0.84rem',
+          gap: 8,
+          fontSize: '0.78rem',
           zIndex: 90
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{
-              width: 28,
-              height: 28,
-              borderRadius: 'var(--radius-sm)',
-              background: 'var(--color-blue-tint)',
-              border: '1px solid var(--color-blue-border)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#60A5FA'
-            }}>
-              <Download size={15} />
-            </div>
-            <span>Install <strong>WAYLINE</strong> to Home Screen for instant offline field access.</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden' }}>
+            <Download size={14} color="var(--color-blue)" style={{ flexShrink: 0 }} />
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              Add to Home Screen for offline field launch
+            </span>
           </div>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
             <button
               type="button"
               className="btn-tactile btn-sm"
-              style={{ background: 'var(--color-blue)', color: '#FFFFFF', borderColor: 'var(--color-blue)' }}
+              style={{ background: 'var(--color-blue)', color: '#FFFFFF', borderColor: 'var(--color-blue)', padding: '2px 8px', fontSize: '0.72rem' }}
               onClick={handleInstallClick}
             >
-              Install App
+              Install
             </button>
             <button
               type="button"
-              className="btn-tactile btn-sm"
               onClick={() => {
                 setShowInstallBanner(false);
                 sessionStorage.setItem('wayline_install_dismissed', '1');
               }}
               aria-label="Dismiss banner"
+              style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4, display: 'inline-flex', color: 'var(--color-ink-muted)' }}
             >
               <X size={14} />
             </button>
@@ -196,6 +222,8 @@ export const App: React.FC = () => {
         transportState={transportState}
         activeIncidentsCount={activeIncidentsCount}
         unreadMessagesCount={messages.length}
+        theme={theme}
+        onToggleTheme={toggleTheme}
       />
 
       {/* Main Content Viewport */}
@@ -252,6 +280,8 @@ export const App: React.FC = () => {
             identity={identity}
             transportState={transportState}
             isOfflineReady={isOfflineReady}
+            theme={theme}
+            onSetTheme={setThemeExplicit}
             onIdentityUpdated={(newId) => {
               setIdentity(newId);
               transport.updateIdentity(newId);

@@ -11,7 +11,9 @@ import {
   Volume2,
   PhoneCall,
   MoreHorizontal,
-  X
+  X,
+  Sun,
+  Moon
 } from 'lucide-react';
 import { TransportState } from '../types';
 
@@ -24,6 +26,8 @@ interface NavigationProps {
   transportState: TransportState;
   activeIncidentsCount: number;
   unreadMessagesCount: number;
+  theme: 'light' | 'dark';
+  onToggleTheme: () => void;
 }
 
 export const Navigation: React.FC<NavigationProps> = ({
@@ -32,13 +36,49 @@ export const Navigation: React.FC<NavigationProps> = ({
   onOpenSos,
   transportState,
   activeIncidentsCount,
-  unreadMessagesCount
+  unreadMessagesCount,
+  theme,
+  onToggleTheme
 }) => {
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const isMoreActive = ['nearby', 'voice', 'settings', 'acoustic-lab'].includes(activeTab);
 
   return (
     <>
+      {/* Mobile Sticky Top Header */}
+      <header className="mobile-top-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{
+            width: 30, 
+            height: 30, 
+            borderRadius: 6, 
+            background: 'var(--color-coral)', 
+            border: '1px solid var(--color-border)', 
+            display: 'flex', 
+            alignItems: 'center', 
+            justifyContent: 'center'
+          }}>
+            <Radio size={16} color="#FFFFFF" />
+          </div>
+          <div>
+            <div style={{ fontSize: '0.92rem', fontWeight: 900, letterSpacing: '0.04em', lineHeight: 1.1 }}>WAYLINE</div>
+            <div className="brand-tag" style={{ padding: '0 4px', fontSize: '0.58rem', display: 'inline-block' }}>v1.0 OFFLINE</div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button
+            type="button"
+            className="btn-tactile btn-sm"
+            onClick={onToggleTheme}
+            aria-label={`Toggle theme (currently ${theme})`}
+            style={{ padding: '5px 9px', fontSize: '0.74rem' }}
+          >
+            {theme === 'dark' ? <Sun size={14} color="var(--color-yellow)" /> : <Moon size={14} color="var(--color-blue)" />}
+            <span style={{ fontSize: '0.72rem' }}>{theme === 'dark' ? 'Dark' : 'Cream'}</span>
+          </button>
+        </div>
+      </header>
       {/* Desktop Sidebar */}
       <aside className="desktop-nav">
         <div>
@@ -154,11 +194,35 @@ export const Navigation: React.FC<NavigationProps> = ({
           </nav>
         </div>
 
-        {/* Node Live Indicator */}
-        <div style={{ marginTop: 'auto' }}>
+        {/* Theme Toggle & Node Live Indicator */}
+        <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <button
+            type="button"
+            className="btn-tactile btn-sm"
+            onClick={onToggleTheme}
+            style={{
+              width: '100%',
+              justifyContent: 'space-between',
+              padding: '8px 12px',
+              fontSize: '0.78rem',
+              background: 'var(--color-paper)',
+              borderColor: 'var(--color-border)',
+              color: 'var(--color-ink)'
+            }}
+            title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Theme`}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              {theme === 'dark' ? <Sun size={15} color="var(--color-yellow)" /> : <Moon size={15} color="var(--color-blue)" />}
+              <span>{theme === 'dark' ? 'Dark Theme' : 'Creamy Light'}</span>
+            </span>
+            <span style={{ fontSize: '0.68rem', fontFamily: 'var(--font-mono)', color: 'var(--color-ink-muted)', textTransform: 'uppercase' }}>
+              {theme === 'dark' ? 'Dark' : 'Cream'}
+            </span>
+          </button>
+
           <div style={{ 
             background: 'var(--color-paper)', 
-            border: '1.5px solid var(--color-ink)', 
+            border: '1px solid var(--color-border)', 
             padding: '8px 12px', 
             borderRadius: 'var(--radius-sm)',
             display: 'flex',
@@ -169,9 +233,9 @@ export const Navigation: React.FC<NavigationProps> = ({
           }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 700 }}>
               {transportState.isCompanionConnected ? (
-                <Wifi size={13} color="#73966A" />
+                <Wifi size={13} color="var(--color-green)" />
               ) : (
-                <WifiOff size={13} color="#5E635C" />
+                <WifiOff size={13} color="var(--color-ink-muted)" />
               )}
               {transportState.isCompanionConnected ? 'Mesh Active' : 'Standalone'}
             </span>
@@ -252,6 +316,15 @@ export const Navigation: React.FC<NavigationProps> = ({
             </button>
 
             <button 
+              className="nav-item"
+              style={{ width: '100%', padding: '10px 12px' }}
+              onClick={() => { onToggleTheme(); setShowMoreMenu(false); }}
+            >
+              {theme === 'dark' ? <Sun size={18} color="var(--color-yellow)" /> : <Moon size={18} color="var(--color-blue)" />}
+              <span>Switch to {theme === 'dark' ? 'Light' : 'Dark'} Theme</span>
+            </button>
+
+            <button 
               className={`nav-item ${activeTab === 'acoustic-lab' ? 'active' : ''}`}
               style={{ width: '100%', padding: '10px 12px', borderTop: '1px dashed var(--color-border)' }}
               onClick={() => { setActiveTab('acoustic-lab'); setShowMoreMenu(false); }}
@@ -304,7 +377,7 @@ export const Navigation: React.FC<NavigationProps> = ({
             color: '#FFFFFF',
             background: 'var(--color-coral)',
             borderRadius: 'var(--radius-md)',
-            border: '2px solid var(--color-card-border)',
+            border: '1px solid rgba(255, 255, 255, 0.25)',
             boxShadow: 'var(--shadow-tactile)',
             transform: 'translateY(-6px)',
             minHeight: 48,
@@ -333,7 +406,7 @@ export const Navigation: React.FC<NavigationProps> = ({
               height: 8,
               borderRadius: '50%',
               background: 'var(--color-coral)',
-              border: '1px solid var(--color-ink)'
+              border: '1px solid var(--color-border)'
             }} />
           )}
         </button>

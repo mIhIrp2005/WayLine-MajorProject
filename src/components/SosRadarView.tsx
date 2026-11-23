@@ -103,10 +103,10 @@ export const SosRadarView: React.FC<SosRadarViewProps> = ({
         justifyContent: 'space-between',
         alignItems: 'center',
         flexWrap: 'wrap',
-        gap: 10,
-        padding: '10px 14px',
+        gap: 8,
+        padding: '8px 12px',
         background: 'var(--color-paper-card)',
-        border: '2px solid var(--color-ink)',
+        border: '1px solid var(--color-border)',
         borderRadius: 'var(--radius-md)',
         boxShadow: 'var(--shadow-tactile)'
       }}>
@@ -185,12 +185,14 @@ export const SosRadarView: React.FC<SosRadarViewProps> = ({
             <span>BEARING: {heading !== null ? `${heading}° MAG` : 'TRUE NORTH (0°)'}</span>
           </div>
 
-          {/* SVG Circular Radar Screen */}
-          <div style={{ position: 'relative', width: RADAR_SIZE, height: RADAR_SIZE }}>
+          {/* SVG Circular Radar Screen — Responsive Scaled */}
+          <div style={{ position: 'relative', width: '100%', maxWidth: RADAR_SIZE, aspectRatio: '1/1', display: 'flex', justifyContent: 'center' }}>
             <svg 
-              width={RADAR_SIZE} 
-              height={RADAR_SIZE} 
+              viewBox={`0 0 ${RADAR_SIZE} ${RADAR_SIZE}`}
               style={{ 
+                width: '100%',
+                height: '100%',
+                maxWidth: RADAR_SIZE,
                 borderRadius: '50%', 
                 background: 'radial-gradient(circle at center, #232B25 0%, #151A16 100%)',
                 border: '3px solid #3F4F43',

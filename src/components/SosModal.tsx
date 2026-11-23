@@ -208,7 +208,7 @@ export const SosModal: React.FC<SosModalProps> = ({
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{ background: 'var(--color-coral)', padding: 6, borderRadius: 6, border: '2px solid var(--color-ink)' }}>
+            <div style={{ background: 'var(--color-coral)', padding: 6, borderRadius: 6, border: '1px solid rgba(255, 255, 255, 0.25)' }}>
               <ShieldAlert size={24} color="#FFF" />
             </div>
             <div>
@@ -243,7 +243,7 @@ export const SosModal: React.FC<SosModalProps> = ({
           <div style={{
             background: 'var(--color-coral)',
             color: '#FFFFFF',
-            border: '2px solid var(--color-card-border)',
+            border: '1px solid rgba(255, 255, 255, 0.3)',
             padding: '10px 14px',
             borderRadius: 'var(--radius-md)',
             marginBottom: 16,
@@ -271,7 +271,7 @@ export const SosModal: React.FC<SosModalProps> = ({
               style={{
                 background: 'var(--color-paper-card)',
                 color: 'var(--color-coral)',
-                border: '2px solid var(--color-card-border)',
+                border: '1px solid var(--color-border)',
                 padding: '6px 12px',
                 fontSize: '0.78rem',
                 fontWeight: 800
@@ -283,7 +283,7 @@ export const SosModal: React.FC<SosModalProps> = ({
         ) : (
           <div style={{ 
             background: 'var(--color-yellow-tint)', 
-            border: '1.5px solid var(--color-ink)', 
+            border: '1px solid var(--color-yellow-border)', 
             padding: '8px 12px', 
             borderRadius: 'var(--radius-md)',
             marginBottom: 16,
@@ -337,7 +337,7 @@ export const SosModal: React.FC<SosModalProps> = ({
                   padding: '8px 12px',
                   fontSize: '0.82rem',
                   background: category === c.key ? 'var(--color-paper-dark)' : 'var(--color-paper-card)',
-                  border: category === c.key ? '2px solid var(--color-ink)' : '1px solid var(--color-border)',
+                  border: category === c.key ? '1px solid var(--color-blue)' : '1px solid var(--color-border)',
                   boxShadow: category === c.key ? 'var(--shadow-tactile)' : 'none'
                 }}
                 onClick={() => {
@@ -370,7 +370,7 @@ export const SosModal: React.FC<SosModalProps> = ({
               width: '100%',
               padding: 10,
               borderRadius: 'var(--radius-md)',
-              border: '2px solid var(--color-ink)',
+              border: '1px solid var(--color-border)',
               background: 'var(--color-paper-card)',
               fontFamily: 'inherit',
               fontSize: '0.9rem',
@@ -382,7 +382,7 @@ export const SosModal: React.FC<SosModalProps> = ({
         {/* Location Attachment & Manual Landmark Fallback */}
         <div style={{ 
           background: 'var(--color-paper-dark)', 
-          border: '1.5px solid var(--color-ink)', 
+          border: '1px solid var(--color-border)', 
           borderRadius: 'var(--radius-md)', 
           padding: '12px', 
           marginBottom: 16 
@@ -434,7 +434,7 @@ export const SosModal: React.FC<SosModalProps> = ({
                 padding: '6px 10px',
                 fontSize: '0.82rem',
                 borderRadius: 'var(--radius-sm)',
-                border: '1px solid var(--color-ink)',
+                border: '1px solid var(--color-border)',
                 background: 'var(--color-paper-card)'
               }}
             />
@@ -450,7 +450,7 @@ export const SosModal: React.FC<SosModalProps> = ({
           padding: '8px 12px', 
           background: 'var(--color-coral-tint)', 
           borderRadius: 'var(--radius-md)',
-          border: '1.5px dashed var(--color-coral)'
+          border: '1px dashed var(--color-coral)'
         }}>
           <input
             type="checkbox"

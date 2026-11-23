@@ -210,7 +210,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
               flex: 1,
               minWidth: 130,
               padding: '6px 10px',
-              border: '1.5px solid var(--color-ink)',
+              border: '1px solid var(--color-border)',
               borderRadius: 'var(--radius-sm)',
               background: 'var(--color-paper)',
               fontWeight: 700,
@@ -275,7 +275,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                     padding: '4px 8px',
                     fontSize: '0.75rem',
                     borderRadius: 'var(--radius-sm)',
-                    border: '1.5px solid var(--color-ink)',
+                    border: '1px solid var(--color-border)',
                     background: 'var(--color-paper)'
                   }}
                 />

@@ -282,7 +282,7 @@ export const AcousticLabView: React.FC<AcousticLabViewProps> = ({ localNodeName 
       {/* Mandatory Safety Warning Banner */}
       <div style={{
         background: 'var(--color-yellow-tint)',
-        border: '2px solid var(--color-ink)',
+        border: '1px solid var(--color-yellow-border)',
         borderRadius: 'var(--radius-md)',
         padding: '12px 16px',
         display: 'flex',
@@ -374,7 +374,7 @@ export const AcousticLabView: React.FC<AcousticLabViewProps> = ({ localNodeName 
               style={{
                 width: '100%',
                 padding: '8px 10px',
-                border: '2px solid var(--color-ink)',
+                border: '1px solid var(--color-border)',
                 borderRadius: 'var(--radius-sm)',
                 background: 'var(--color-paper)',
                 fontFamily: 'var(--font-mono)',
@@ -432,7 +432,7 @@ export const AcousticLabView: React.FC<AcousticLabViewProps> = ({ localNodeName 
           {/* Signal Level / Noise Spectrum Indicator */}
           <div style={{ 
             background: 'var(--color-paper-dark)', 
-            border: '1.5px solid var(--color-ink)', 
+            border: '1px solid var(--color-border)', 
             borderRadius: 'var(--radius-sm)', 
             padding: 10, 
             marginBottom: 14 
@@ -465,7 +465,7 @@ export const AcousticLabView: React.FC<AcousticLabViewProps> = ({ localNodeName 
             {lastDecodedPacket ? (
               <div style={{ 
                 background: 'var(--color-paper-card)', 
-                border: '1.5px solid var(--color-card-border)', 
+                border: '1px solid var(--color-border)', 
                 borderRadius: 'var(--radius-sm)', 
                 padding: '8px 10px', 
                 fontSize: '0.82rem',
@@ -524,7 +524,7 @@ export const AcousticLabView: React.FC<AcousticLabViewProps> = ({ localNodeName 
 
           <div style={{ 
             background: 'var(--color-paper-card)', 
-            border: '1.5px solid var(--color-ink)', 
+            border: '1px solid var(--color-border)', 
             borderRadius: 'var(--radius-sm)', 
             padding: '10px 12px', 
             marginBottom: 16,

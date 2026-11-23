@@ -59,16 +59,16 @@ export const FloatingCallBar: React.FC = () => {
         width: 'calc(100% - 20px)',
         maxWidth: 520,
         boxSizing: 'border-box',
-        backgroundColor: '#292D29',
-        color: '#FFFDF7',
-        border: '2px solid #000',
-        borderRadius: 12,
+        backgroundColor: 'var(--color-paper-card)',
+        color: 'var(--color-ink)',
+        border: '1px solid var(--color-border)',
+        borderRadius: 'var(--radius-lg)',
         padding: '8px 12px',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: 8,
-        boxShadow: '3px 3px 0px rgba(0,0,0,0.3)',
+        boxShadow: 'var(--shadow-tactile-lg)',
         zIndex: 9000
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
@@ -165,16 +165,16 @@ export const FloatingCallBar: React.FC = () => {
         width: 'calc(100% - 20px)',
         maxWidth: 520,
         boxSizing: 'border-box',
-        backgroundColor: '#1E293B',
-        color: '#FFFDF7',
-        border: '2px solid #000',
-        borderRadius: 12,
+        backgroundColor: 'var(--color-paper-card)',
+        color: 'var(--color-ink)',
+        border: '1px solid var(--color-border)',
+        borderRadius: 'var(--radius-lg)',
         padding: '8px 12px',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: 8,
-        boxShadow: '3px 3px 0px rgba(0,0,0,0.3)',
+        boxShadow: 'var(--shadow-tactile-lg)',
         zIndex: 9000
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>

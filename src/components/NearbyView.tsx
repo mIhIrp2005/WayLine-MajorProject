@@ -77,13 +77,13 @@ export const NearbyView: React.FC<NearbyViewProps> = ({
               height: 52, 
               borderRadius: '50%', 
               background: 'var(--color-paper-dark)', 
-              border: '2px dashed var(--color-ink)', 
+              border: '1px dashed var(--color-border)', 
               display: 'flex', 
               alignItems: 'center', 
               justifyContent: 'center',
               margin: '0 auto 12px'
             }}>
-              <Users size={26} color="#5E635C" />
+              <Users size={26} color="var(--color-ink-muted)" />
             </div>
             <h3 style={{ fontSize: '1.05rem', fontWeight: 800 }}>No Peers in Range</h3>
             <p style={{ maxWidth: 380, margin: '6px auto 16px', fontSize: '0.82rem', color: 'var(--color-ink-muted)', lineHeight: 1.4 }}>
