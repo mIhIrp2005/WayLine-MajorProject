@@ -140,7 +140,7 @@ function getNetworkInterfaces() {
         const isEthernetOrWifi = /ethernet|wi-fi|wlan|lan|en|eth|wireless/i.test(name);
         const isHotspotSubnet = iface.address.startsWith('192.168.137.') || 
                                 iface.address.startsWith('192.168.43.');
-        const isHotspotIface = /ap\d+|softap|rndis|swlan/i.test(name);
+        const isHotspotIface = /ap\d+|ap_br|softap|rndis|swlan|wlan[12]|tether/i.test(name);
         const isHotspot = isHotspotSubnet || isHotspotIface;
 
         let priority = 10;
@@ -190,7 +190,7 @@ function isIpInSubnet(ip, ifaceIp, netmask) {
 
 // Helper to dynamically match client subnet to the best local interface IP
 function getBestIpForClient(clientIp) {
-  const ifaces = getNetworkInterfaces();
+  const ifaces = getNetworkInterfaces().filter(i => i.priority > 0);
   if (clientIp) {
     const clean = String(clientIp).replace(/^.*:/, '');
     const matched = ifaces.find(i => isIpInSubnet(clean, i.address, i.netmask));
@@ -289,7 +289,7 @@ const handleHttpRequest = (req, res) => {
 
   // Dynamic health and subnet discovery endpoint
   if (url.pathname === '/api/status') {
-    const currentIfaces = getNetworkInterfaces();
+    const currentIfaces = getNetworkInterfaces().filter(i => i.priority > 0);
     const primary = currentIfaces[0] || primaryIface;
     res.writeHead(200, {
       'Content-Type': 'application/json',
@@ -1112,8 +1112,12 @@ server.listen(HTTP_PORT, '0.0.0.0', () => {
     console.log(`[WAYLINE] Secure HTTPS Server:       https://${LOCAL_IP}:${HTTPS_PORT} (WebRTC Voice Ready)`);
     console.log(`[WAYLINE] Root CA Certificate:       http://${LOCAL_IP}:${HTTP_PORT}/wayline-ca.crt`);
   }
-  const isHotspotPrimary = LOCAL_IP.startsWith('192.168.137.') || LOCAL_IP.startsWith('192.168.43.');
-  if (LOCAL_IP !== '127.0.0.1' && !isHotspotPrimary) {
+  const isTermux = Boolean(process.env.TERMUX_VERSION) || /com\.termux/i.test(process.env.PREFIX || '') || process.platform === 'android';
+  const isHotspotPrimary = LOCAL_IP.startsWith('192.168.137.') || LOCAL_IP.startsWith('192.168.43.') || /ap|swlan|softap/i.test(primaryIface.name);
+  if (isTermux) {
+    console.log(`[WAYLINE] Termux/Android Host Mode:  Non-root Android blocks ports 53/80 (captive Wi-Fi auto-popup disabled).`);
+    console.log(`[WAYLINE]                            Open http://${LOCAL_IP}:${HTTP_PORT} on nearby phones or scan Join QR.${!sslCredentials ? ' (Optional HTTPS: pkg install openssl)' : ''}\n`);
+  } else if (LOCAL_IP !== '127.0.0.1' && !isHotspotPrimary) {
     console.log(`[WAYLINE] Router/LAN Notice:         Connecting phones get DNS from your Wi-Fi router, NOT this PC.`);
     console.log(`[WAYLINE]                            To auto-popup on Wi-Fi join, set Router DNS -> ${LOCAL_IP} (or share http://${LOCAL_IP}:${HTTP_PORT}).\n`);
   } else {
