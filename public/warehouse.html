@@ -1,0 +1,1060 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#F4F0E8" id="meta-theme" />
+  <title>WAYLINE Warehouse — Storage &amp; Comms</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('wayline_theme') || 'light';
+        document.documentElement.setAttribute('data-theme', t);
+        var m = document.getElementById('meta-theme');
+        if (m) m.setAttribute('content', t === 'dark' ? '#090D14' : '#F4F0E8');
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    :root, [data-theme="light"] {
+      --bg: #F4F0E8;
+      --card: #FCFAF6;
+      --dark: #EBE5D8;
+      --input: #E4DDD0;
+      --ink: #23201B;
+      --muted: #666158;
+      --border: #E0D8C8;
+      --border-strong: #CDC4B2;
+      --blue: #2563EB;
+      --blue-tint: rgba(37, 99, 235, 0.08);
+      --green: #1F834D;
+      --green-tint: rgba(31, 131, 77, 0.1);
+      --amber: #C67605;
+      --amber-tint: rgba(198, 118, 5, 0.1);
+      --red: #D9383A;
+      --red-tint: rgba(217, 56, 58, 0.1);
+      --shadow: 0 1px 3px rgba(35, 32, 27, 0.08);
+    }
+    [data-theme="dark"] {
+      --bg: #090D14;
+      --card: #111722;
+      --dark: #1A2232;
+      --input: #0B0F18;
+      --ink: #F8FAFC;
+      --muted: #94A3B8;
+      --border: #1E293B;
+      --border-strong: #334155;
+      --blue: #3B82F6;
+      --blue-tint: rgba(59, 130, 246, 0.14);
+      --green: #10B981;
+      --green-tint: rgba(16, 185, 129, 0.14);
+      --amber: #F59E0B;
+      --amber-tint: rgba(245, 158, 11, 0.14);
+      --red: #EF4444;
+      --red-tint: rgba(239, 68, 68, 0.14);
+      --shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      min-height: 100vh;
+      line-height: 1.45;
+      padding-bottom: 78px;
+    }
+    .mono { font-family: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; }
+    header.topbar {
+      position: sticky; top: 0; z-index: 40;
+      background: var(--card); border-bottom: 1px solid var(--border);
+      padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-mark {
+      width: 32px; height: 32px; border-radius: 7px; background: var(--ink); color: var(--bg);
+      display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.78rem; flex-shrink: 0;
+    }
+    .brand-text h1 { font-size: 0.96rem; font-weight: 800; letter-spacing: 0.02em; }
+    .brand-sub { font-size: 0.7rem; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); display: inline-block; }
+    .dot.on { background: var(--green); }
+    .top-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 7px 11px; border-radius: 7px; border: 1px solid var(--border-strong);
+      background: var(--card); color: var(--ink); font-size: 0.8rem; font-weight: 600;
+      cursor: pointer; text-decoration: none; min-height: 36px; touch-action: manipulation;
+    }
+    .btn:hover { background: var(--dark); }
+    .btn-primary { background: var(--blue); border-color: var(--blue); color: #FFF; }
+    .btn-primary:hover { opacity: 0.92; background: var(--blue); }
+    .btn-green { background: var(--green); border-color: var(--green); color: #FFF; }
+    .btn-red { background: var(--red); border-color: var(--red); color: #FFF; }
+    .btn-sm { padding: 4px 9px; font-size: 0.74rem; min-height: 32px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
+      border-radius: 999px; font-size: 0.68rem; font-weight: 700; border: 1px solid var(--border);
+    }
+    .pill-green { background: var(--green-tint); color: var(--green); border-color: transparent; }
+    .pill-amber { background: var(--amber-tint); color: var(--amber); border-color: transparent; }
+    .pill-red { background: var(--red-tint); color: var(--red); border-color: transparent; }
+    .pill-blue { background: var(--blue-tint); color: var(--blue); border-color: transparent; }
+    main { max-width: 1100px; margin: 0 auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+    .desktop-tabs { display: none; gap: 6px; background: var(--dark); padding: 4px; border-radius: 9px; border: 1px solid var(--border); align-self: flex-start; }
+    .tab-btn {
+      padding: 6px 14px; border-radius: 6px; border: none; background: transparent;
+      color: var(--muted); font-size: 0.82rem; font-weight: 700; cursor: pointer;
+    }
+    .tab-btn.active { background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
+    @media (min-width: 760px) {
+      body { padding-bottom: 24px; }
+      .desktop-tabs { display: inline-flex; }
+      nav.bottom-nav { display: none !important; }
+    }
+    nav.bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 50;
+      background: var(--card); border-top: 1px solid var(--border);
+      display: flex; justify-content: space-around; padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+    }
+    .nav-tab {
+      flex: 1; min-height: 44px; background: none; border: none; color: var(--muted);
+      font-size: 0.72rem; font-weight: 700; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    }
+    .nav-tab.active { color: var(--blue); }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 11px;
+      padding: 14px; box-shadow: var(--shadow);
+    }
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .kpi { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+    .kpi-label { font-size: 0.68rem; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+    .kpi-val { font-size: 1.3rem; font-weight: 800; margin-top: 2px; }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    input[type="text"], input[type="number"], select {
+      background: var(--input); color: var(--ink); border: 1px solid var(--border);
+      border-radius: 7px; padding: 8px 10px; font-size: 0.88rem; outline: none; font-family: inherit;
+    }
+    input:focus, select:focus { border-color: var(--blue); }
+    .item-list { display: grid; grid-template-columns: 1fr; gap: 8px; }
+    @media (min-width: 720px) { .item-list { grid-template-columns: repeat(2, 1fr); } }
+    .item-card {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 9px;
+      padding: 11px 12px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .item-card.low { border-color: var(--red); background: var(--red-tint); }
+    .item-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .item-name { font-weight: 800; font-size: 0.94rem; }
+    .item-meta { font-size: 0.74rem; color: var(--muted); margin-top: 2px; }
+    .qty-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 6px; border-top: 1px solid var(--border); }
+    .qty-controls { display: flex; align-items: center; gap: 6px; }
+    .qty-num { min-width: 56px; text-align: center; font-weight: 800; font-size: 0.96rem; }
+    .chat-box { max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 6px 0; }
+    .chat-msg { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 0.84rem; }
+    .chat-msg.self { border-color: var(--blue); background: var(--blue-tint); }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(5, 8, 13, 0.72); backdrop-filter: blur(4px);
+      display: none; align-items: center; justify-content: center; padding: 14px; z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--card); border: 1px solid var(--border-strong); border-radius: 14px;
+      max-width: 430px; width: 100%; padding: 18px; max-height: 90vh; overflow-y: auto;
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+    .field label { font-size: 0.74rem; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+    .call-bar {
+      position: fixed; bottom: 66px; left: 50%; transform: translateX(-50%); width: calc(100% - 20px); max-width: 480px;
+      background: var(--card); border: 1px solid var(--blue); border-radius: 12px; padding: 10px 14px;
+      display: none; align-items: center; justify-content: space-between; gap: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.25); z-index: 90;
+    }
+    .call-bar.open { display: flex; }
+    .hidden { display: none !important; }
+    @media (max-width: 600px) { input, select { font-size: 16px !important; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">WH</div>
+      <div class="brand-text">
+        <h1>WAYLINE Warehouse</h1>
+        <div class="brand-sub">
+          <span class="dot" id="meshDot"></span>
+          <span id="meshLabel">Connecting...</span>
+          <span>•</span>
+          <button type="button" id="callsignBtn" style="background:none;border:none;color:var(--ink);font-weight:700;font-size:inherit;cursor:pointer;text-decoration:underline;"></button>
+        </div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button type="button" class="btn btn-sm" id="themeBtn">Theme</button>
+      <button type="button" class="btn btn-sm btn-primary" id="qrBtn">Share QR</button>
+      <a href="/" class="btn btn-sm">Main App</a>
+    </div>
+  </header>
+
+  <main>
+    <div class="desktop-tabs" id="desktopTabs">
+      <button type="button" class="tab-btn active" data-tab="stock">Inventory</button>
+      <button type="button" class="tab-btn" data-tab="log">Movement Log</button>
+      <button type="button" class="tab-btn" data-tab="comms">Comms</button>
+      <button type="button" class="tab-btn" data-tab="voice">Voice &amp; Peers</button>
+    </div>
+
+    <!-- KPI Strip -->
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">Items (SKUs)</div>
+        <div class="kpi-val" id="kpiSkus">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Total Units</div>
+        <div class="kpi-val" id="kpiUnits">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Low Stock</div>
+        <div class="kpi-val" id="kpiLow" style="color: var(--green);">0</div>
+      </div>
+    </div>
+
+    <!-- TAB 1: INVENTORY -->
+    <section id="tab-stock" class="card" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="toolbar">
+        <input type="text" id="searchInput" placeholder="Search item, SKU, or bin..." style="flex:1;min-width:160px;" />
+        <select id="catFilter">
+          <option value="ALL">All Categories</option>
+          <option value="Medical">Medical</option>
+          <option value="Water & Food">Water &amp; Food</option>
+          <option value="Tools & Gear">Tools &amp; Gear</option>
+          <option value="Power & Fuel">Power &amp; Fuel</option>
+          <option value="General">General</option>
+        </select>
+        <button type="button" class="btn btn-sm" id="lowFilterBtn">Low Stock Only</button>
+        <button type="button" class="btn btn-sm btn-primary" id="addItemBtn">+ Add Item</button>
+        <button type="button" class="btn btn-sm" id="syncBtn">Sync Wi-Fi</button>
+        <button type="button" class="btn btn-sm" id="csvBtn">Export CSV</button>
+      </div>
+      <div class="item-list" id="itemList"></div>
+    </section>
+
+    <!-- TAB 2: STOCK MOVEMENT LOG -->
+    <section id="tab-log" class="card hidden" style="display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="font-size:0.9rem;">Stock Movement Audit Trail</strong>
+        <button type="button" class="btn btn-sm" id="clearLogBtn">Clear Log</button>
+      </div>
+      <div id="logList" style="display:flex;flex-direction:column;gap:6px;max-height:420px;overflow-y:auto;"></div>
+    </section>
+
+    <!-- TAB 3: WAREHOUSE FLOOR COMMS -->
+    <section id="tab-comms" class="card hidden" style="display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="font-size:0.9rem;">Warehouse Team Dispatch</strong>
+        <span class="pill pill-blue" id="commsCountPill">0 messages</span>
+      </div>
+      <div class="chat-box" id="chatBox"></div>
+      <form id="chatForm" style="display:flex;gap:8px;">
+        <input type="text" id="chatInput" placeholder="Broadcast warehouse update (e.g. Bay 2 restocked)..." style="flex:1;min-width:0;" />
+        <button type="submit" class="btn btn-primary">Send</button>
+      </form>
+    </section>
+
+    <!-- TAB 4: VOICE & PEERS -->
+    <section id="tab-voice" class="card hidden" style="display:flex;flex-direction:column;gap:12px;">
+      <div id="httpsNotice" class="hidden" style="background:var(--amber-tint);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:0.8rem;">
+        <strong>HTTPS Required for Mic:</strong> Voice calling needs HTTPS on mobile phones.
+        <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;">
+          <a id="openHttpsLink" href="#" class="btn btn-sm btn-primary">Switch to HTTPS</a>
+          <a href="/wayline-ca.crt" download="wayline-ca.crt" class="btn btn-sm">Download Cert</a>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="font-size:0.9rem;">Connected Operators (<span id="peerCount">0</span>)</strong>
+        <button type="button" class="btn btn-sm" id="refreshPeersBtn">Refresh</button>
+      </div>
+      <div id="peerList" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Nav -->
+  <nav class="bottom-nav" id="mobileTabs">
+    <button type="button" class="nav-tab active" data-tab="stock">Stock</button>
+    <button type="button" class="nav-tab" data-tab="log">Log</button>
+    <button type="button" class="nav-tab" data-tab="comms">Comms</button>
+    <button type="button" class="nav-tab" data-tab="voice">Voice</button>
+  </nav>
+
+  <!-- Active Call Bar -->
+  <div class="call-bar" id="callBar">
+    <div>
+      <div style="font-weight:800;font-size:0.88rem;" id="callPeerLabel">Voice Call</div>
+      <div style="font-size:0.74rem;color:var(--muted);" id="callStateLabel">Connecting...</div>
+    </div>
+    <div style="display:flex;gap:8px;">
+      <button type="button" class="btn btn-sm" id="muteBtn">Mute</button>
+      <button type="button" class="btn btn-sm btn-red" id="endCallBtn">End</button>
+    </div>
+  </div>
+
+  <!-- Incoming Call Modal -->
+  <div class="modal-backdrop" id="incomingModal">
+    <div class="modal" style="text-align:center;">
+      <h2 style="font-size:1.1rem;margin-bottom:6px;">Incoming Voice Call</h2>
+      <p style="font-size:0.88rem;color:var(--muted);margin-bottom:16px;" id="incomingCaller">Peer is calling...</p>
+      <div style="display:flex;gap:10px;">
+        <button type="button" class="btn btn-red" style="flex:1;" id="declineCallBtn">Decline</button>
+        <button type="button" class="btn btn-green" style="flex:1;" id="acceptCallBtn">Accept</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit Item Modal -->
+  <div class="modal-backdrop" id="itemModal">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h2 style="font-size:1.05rem;" id="itemModalTitle">Add Warehouse Item</h2>
+        <button type="button" class="btn btn-sm" id="closeItemModalBtn">Close</button>
+      </div>
+      <form id="itemForm">
+        <input type="hidden" id="editItemId" />
+        <div class="field"><label>Item Name</label><input type="text" id="fName" required placeholder="e.g. Bottled Water 1L Case" /></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div class="field"><label>SKU / Bin</label><input type="text" id="fBin" placeholder="e.g. A-14" /></div>
+          <div class="field">
+            <label>Category</label>
+            <select id="fCategory">
+              <option value="Medical">Medical</option>
+              <option value="Water & Food">Water &amp; Food</option>
+              <option value="Tools & Gear">Tools &amp; Gear</option>
+              <option value="Power & Fuel">Power &amp; Fuel</option>
+              <option value="General">General</option>
+            </select>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
+          <div class="field"><label>Quantity</label><input type="number" id="fQty" min="0" value="1" required /></div>
+          <div class="field"><label>Unit</label><input type="text" id="fUnit" value="units" placeholder="boxes" /></div>
+          <div class="field"><label>Min Alert</label><input type="number" id="fMin" min="0" value="5" required /></div>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;margin-top:6px;">Save Item</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Share QR Modal -->
+  <div class="modal-backdrop" id="qrModal">
+    <div class="modal" style="text-align:center;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h2 style="font-size:1.05rem;">Share Warehouse App</h2>
+        <button type="button" class="btn btn-sm" id="closeQrBtn">Close</button>
+      </div>
+      <div id="qrProtoWrap" class="hidden" style="display:inline-flex;gap:4px;background:var(--dark);padding:3px;border-radius:7px;margin-bottom:10px;">
+        <button type="button" class="btn btn-sm" id="qrHttpBtn">HTTP (Instant)</button>
+        <button type="button" class="btn btn-sm" id="qrHttpsBtn">HTTPS (Voice)</button>
+      </div>
+      <div style="background:#FFF;padding:10px;border-radius:10px;display:inline-block;border:1px solid var(--border);">
+        <img id="qrImg" alt="Warehouse QR" style="width:200px;height:200px;display:block;" />
+      </div>
+      <div id="qrUrlText" class="mono" style="margin:10px 0;font-size:0.78rem;color:var(--blue);word-break:break-all;font-weight:700;"></div>
+      <div style="display:flex;gap:8px;justify-content:center;">
+        <button type="button" class="btn btn-sm" id="copyUrlBtn">Copy Link</button>
+        <button type="button" class="btn btn-sm btn-primary" id="shareUrlBtn">Share</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/warehouse-qr.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var STORE_ITEMS = 'wayline_warehouse_items_v1';
+      var STORE_LOGS = 'wayline_warehouse_logs_v1';
+      var STORE_CHAT = 'wayline_warehouse_chat_v1';
+      var STORE_ID = 'wayline_warehouse_identity_v1';
+
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+          return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+        });
+      }
+      function uid(p) { return p + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7); }
+
+      function loadJson(key, fallback) {
+        try { var v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; }
+      }
+      function saveJson(key, val) {
+        try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+      }
+
+      // Identity isolated to warehouse side app
+      var identity = loadJson(STORE_ID, null);
+      if (!identity || !identity.nodeId) {
+        identity = {
+          nodeId: 'wh_' + Math.random().toString(36).slice(2, 10),
+          nodeName: 'Depot-' + Math.floor(100 + Math.random() * 900)
+        };
+        saveJson(STORE_ID, identity);
+      }
+
+      var items = loadJson(STORE_ITEMS, []);
+      var logs = loadJson(STORE_LOGS, []);
+      var chats = loadJson(STORE_CHAT, []);
+      var peers = [];
+      var lowOnly = false;
+      var activeTab = 'stock';
+      var netStatus = null;
+      var qrUseHttps = false;
+
+      // Elements
+      var $ = function (id) { return document.getElementById(id); };
+      $('callsignBtn').textContent = identity.nodeName;
+
+      // Theme toggle (reuses wayline_theme key cleanly)
+      $('themeBtn').addEventListener('click', function () {
+        var cur = document.documentElement.getAttribute('data-theme') || 'light';
+        var next = cur === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        try { localStorage.setItem('wayline_theme', next); } catch (e) {}
+        var m = $('meta-theme');
+        if (m) m.setAttribute('content', next === 'dark' ? '#090D14' : '#F4F0E8');
+      });
+
+      // Tab switching
+      function setTab(tab) {
+        activeTab = tab;
+        ['stock', 'log', 'comms', 'voice'].forEach(function (t) {
+          $('tab-' + t).classList.toggle('hidden', t !== tab);
+        });
+        document.querySelectorAll('[data-tab]').forEach(function (b) {
+          b.classList.toggle('active', b.getAttribute('data-tab') === tab);
+        });
+      }
+      document.querySelectorAll('[data-tab]').forEach(function (b) {
+        b.addEventListener('click', function () { setTab(b.getAttribute('data-tab')); });
+      });
+
+      // Callsign edit
+      $('callsignBtn').addEventListener('click', function () {
+        var next = prompt('Warehouse station callsign:', identity.nodeName);
+        if (next && next.trim()) {
+          identity.nodeName = next.trim().slice(0, 32);
+          saveJson(STORE_ID, identity);
+          $('callsignBtn').textContent = identity.nodeName;
+          wsSend({ type: 'CLIENT_REGISTER', nodeId: identity.nodeId, nodeName: identity.nodeName });
+        }
+      });
+
+      // --- Inventory State & Sync ---
+      function activeItems() {
+        return items.filter(function (i) { return !i.deleted; });
+      }
+
+      function addLog(action, itemName, deltaText) {
+        logs.unshift({
+          id: uid('log'),
+          ts: Date.now(),
+          by: identity.nodeName,
+          action: action,
+          item: itemName,
+          detail: deltaText
+        });
+        if (logs.length > 150) logs.length = 150;
+        saveJson(STORE_LOGS, logs);
+        renderLogs();
+      }
+
+      function renderStock() {
+        var active = activeItems();
+        var totalUnits = active.reduce(function (s, i) { return s + (Number(i.qty) || 0); }, 0);
+        var lowCount = active.filter(function (i) { return Number(i.qty) <= Number(i.minQty); }).length;
+
+        $('kpiSkus').textContent = String(active.length);
+        $('kpiUnits').textContent = String(totalUnits);
+        $('kpiLow').textContent = String(lowCount);
+        $('kpiLow').style.color = lowCount > 0 ? 'var(--red)' : 'var(--green)';
+
+        var q = ($('searchInput').value || '').trim().toLowerCase();
+        var cat = $('catFilter').value;
+
+        var filtered = active.filter(function (it) {
+          if (cat !== 'ALL' && it.category !== cat) return false;
+          if (lowOnly && Number(it.qty) > Number(it.minQty)) return false;
+          if (q && !(it.name + ' ' + (it.bin || '') + ' ' + it.category).toLowerCase().includes(q)) return false;
+          return true;
+        }).sort(function (a, b) { return b.updatedAt - a.updatedAt; });
+
+        var list = $('itemList');
+        if (filtered.length === 0) {
+          list.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:24px 10px;color:var(--muted);font-size:0.86rem;">No matching stock items. Tap <strong>+ Add Item</strong> to log warehouse supplies.</div>';
+          return;
+        }
+
+        list.innerHTML = filtered.map(function (it) {
+          var isLow = Number(it.qty) <= Number(it.minQty);
+          return (
+            '<div class="item-card ' + (isLow ? 'low' : '') + '">' +
+              '<div class="item-top">' +
+                '<div>' +
+                  '<div class="item-name">' + esc(it.name) + '</div>' +
+                  '<div class="item-meta mono">' +
+                    (it.bin ? 'Bin: ' + esc(it.bin) + ' • ' : '') +
+                    esc(it.category) + ' • Min: ' + Number(it.minQty) +
+                  '</div>' +
+                '</div>' +
+                '<span class="pill ' + (isLow ? 'pill-red' : 'pill-green') + '">' + (isLow ? 'LOW STOCK' : 'OK') + '</span>' +
+              '</div>' +
+              '<div class="qty-bar">' +
+                '<div class="qty-controls">' +
+                  '<button type="button" class="btn btn-sm" data-adj="' + esc(it.id) + '" data-delta="-1">-1</button>' +
+                  '<span class="qty-num mono">' + Number(it.qty) + ' <small style="font-weight:500;color:var(--muted);">' + esc(it.unit || 'units') + '</small></span>' +
+                  '<button type="button" class="btn btn-sm" data-adj="' + esc(it.id) + '" data-delta="1">+1</button>' +
+                '</div>' +
+                '<div style="display:flex;gap:6px;">' +
+                  '<button type="button" class="btn btn-sm" data-edit="' + esc(it.id) + '">Edit</button>' +
+                  '<button type="button" class="btn btn-sm" style="color:var(--red);" data-del="' + esc(it.id) + '">Del</button>' +
+                '</div>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+      }
+
+      function renderLogs() {
+        var box = $('logList');
+        if (logs.length === 0) {
+          box.innerHTML = '<div style="text-align:center;padding:20px;color:var(--muted);font-size:0.84rem;">No stock movements recorded yet.</div>';
+          return;
+        }
+        box.innerHTML = logs.slice(0, 80).map(function (l) {
+          return (
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:7px;font-size:0.78rem;">' +
+              '<div><strong>[' + esc(l.action) + ']</strong> ' + esc(l.item) + ' <span class="mono" style="color:var(--muted);">(' + esc(l.detail) + ')</span></div>' +
+              '<div class="mono" style="font-size:0.7rem;color:var(--muted);flex-shrink:0;">' + esc(l.by) + ' • ' + new Date(l.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '</div>' +
+            '</div>'
+          );
+        }).join('');
+      }
+
+      function renderChat() {
+        $('commsCountPill').textContent = chats.length + ' messages';
+        var box = $('chatBox');
+        if (chats.length === 0) {
+          box.innerHTML = '<div style="text-align:center;padding:20px;color:var(--muted);font-size:0.84rem;">No warehouse messages yet. Updates broadcast to connected warehouse peers.</div>';
+          return;
+        }
+        box.innerHTML = chats.map(function (m) {
+          var self = m.senderId === identity.nodeId;
+          return (
+            '<div class="chat-msg ' + (self ? 'self' : '') + '">' +
+              '<div style="display:flex;justify-content:space-between;font-size:0.72rem;color:var(--muted);margin-bottom:2px;">' +
+                '<strong style="color:var(--ink);">' + esc(self ? 'You' : m.senderName) + '</strong>' +
+                '<span class="mono">' + new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '</span>' +
+              '</div>' +
+              '<div>' + esc(m.text) + '</div>' +
+            '</div>'
+          );
+        }).join('');
+        box.scrollTop = box.scrollHeight;
+      }
+
+      function renderPeers() {
+        var connected = peers.filter(function (p) { return p.status === 'CONNECTED' && p.id !== identity.nodeId; });
+        $('peerCount').textContent = String(connected.length);
+        var list = $('peerList');
+        if (connected.length === 0) {
+          list.innerHTML = '<div style="text-align:center;padding:20px;color:var(--muted);font-size:0.84rem;">No other devices connected on Wi-Fi yet. Share the QR code to link operators.</div>';
+          return;
+        }
+        list.innerHTML = connected.map(function (p) {
+          return (
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;">' +
+              '<div>' +
+                '<div style="font-weight:700;font-size:0.9rem;">' + esc(p.name) + '</div>' +
+                '<div class="mono" style="font-size:0.72rem;color:var(--muted);">' + esc(p.address || '') + ' • ' + esc(p.transport || 'WS') + '</div>' +
+              '</div>' +
+              '<button type="button" class="btn btn-sm btn-green" data-call-id="' + esc(p.id) + '" data-call-name="' + esc(p.name) + '">Call</button>' +
+            '</div>'
+          );
+        }).join('');
+      }
+
+      // Broadcast custom packet via existing server relay (type ignored by main WAYLINE app)
+      function broadcastMeshPacket(packetType, payload) {
+        wsSend({
+          type: 'SEND_PACKET',
+          packet: {
+            version: 1,
+            id: uid('whpkt'),
+            type: packetType,
+            senderId: identity.nodeId,
+            senderName: identity.nodeName,
+            recipientId: '*',
+            timestamp: Date.now(),
+            ttl: 3,
+            hopCount: 0,
+            payload: payload
+          }
+        });
+      }
+
+      function mergeRemoteItems(remoteItems) {
+        if (!Array.isArray(remoteItems)) return false;
+        var map = {};
+        items.forEach(function (i) { map[i.id] = i; });
+        var changed = false;
+        remoteItems.forEach(function (r) {
+          if (!r || !r.id) return;
+          var cur = map[r.id];
+          if (!cur || (r.updatedAt || 0) > (cur.updatedAt || 0)) {
+            map[r.id] = r;
+            changed = true;
+          }
+        });
+        if (changed) {
+          items = Object.keys(map).map(function (k) { return map[k]; });
+          saveJson(STORE_ITEMS, items);
+          renderStock();
+        }
+        return changed;
+      }
+
+      // Item mutations
+      $('itemList').addEventListener('click', function (e) {
+        var btn = e.target.closest('button');
+        if (!btn) return;
+        var adjId = btn.getAttribute('data-adj');
+        var editId = btn.getAttribute('data-edit');
+        var delId = btn.getAttribute('data-del');
+
+        if (adjId) {
+          var delta = Number(btn.getAttribute('data-delta'));
+          var it = items.find(function (x) { return x.id === adjId; });
+          if (!it) return;
+          var nextQty = Math.max(0, Number(it.qty) + delta);
+          if (nextQty === Number(it.qty)) return;
+          it.qty = nextQty;
+          it.updatedAt = Date.now();
+          saveJson(STORE_ITEMS, items);
+          addLog(delta > 0 ? 'IN' : 'OUT', it.name, (delta > 0 ? '+' : '') + delta + ' -> ' + nextQty);
+          renderStock();
+          broadcastMeshPacket('WAREHOUSE_SYNC', { mode: 'UPSERT', items: [it] });
+        } else if (editId) {
+          var item = items.find(function (x) { return x.id === editId; });
+          if (!item) return;
+          $('itemModalTitle').textContent = 'Edit Warehouse Item';
+          $('editItemId').value = item.id;
+          $('fName').value = item.name;
+          $('fBin').value = item.bin || '';
+          $('fCategory').value = item.category;
+          $('fQty').value = String(item.qty);
+          $('fUnit').value = item.unit || 'units';
+          $('fMin').value = String(item.minQty);
+          $('itemModal').classList.add('open');
+        } else if (delId) {
+          var target = items.find(function (x) { return x.id === delId; });
+          if (!target || !confirm('Remove "' + target.name + '" from stock?')) return;
+          target.deleted = true;
+          target.updatedAt = Date.now();
+          saveJson(STORE_ITEMS, items);
+          addLog('DEL', target.name, 'Removed');
+          renderStock();
+          broadcastMeshPacket('WAREHOUSE_SYNC', { mode: 'UPSERT', items: [target] });
+        }
+      });
+
+      $('addItemBtn').addEventListener('click', function () {
+        $('itemModalTitle').textContent = 'Add Warehouse Item';
+        $('itemForm').reset();
+        $('editItemId').value = '';
+        $('fQty').value = '1';
+        $('fMin').value = '5';
+        $('fUnit').value = 'units';
+        $('itemModal').classList.add('open');
+      });
+      $('closeItemModalBtn').addEventListener('click', function () { $('itemModal').classList.remove('open'); });
+      $('itemForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var id = $('editItemId').value || uid('sku');
+        var existing = items.find(function (x) { return x.id === id; });
+        var record = {
+          id: id,
+          name: $('fName').value.trim(),
+          bin: $('fBin').value.trim(),
+          category: $('fCategory').value,
+          qty: Math.max(0, Number($('fQty').value) || 0),
+          unit: ($('fUnit').value || 'units').trim(),
+          minQty: Math.max(0, Number($('fMin').value) || 0),
+          deleted: false,
+          updatedAt: Date.now()
+        };
+        if (existing) {
+          Object.assign(existing, record);
+          addLog('EDIT', record.name, 'Qty: ' + record.qty);
+        } else {
+          items.unshift(record);
+          addLog('ADD', record.name, 'Initial: ' + record.qty + ' ' + record.unit);
+        }
+        saveJson(STORE_ITEMS, items);
+        renderStock();
+        $('itemModal').classList.remove('open');
+        broadcastMeshPacket('WAREHOUSE_SYNC', { mode: 'UPSERT', items: [record] });
+      });
+
+      $('searchInput').addEventListener('input', renderStock);
+      $('catFilter').addEventListener('change', renderStock);
+      $('lowFilterBtn').addEventListener('click', function () {
+        lowOnly = !lowOnly;
+        $('lowFilterBtn').classList.toggle('btn-primary', lowOnly);
+        renderStock();
+      });
+      $('syncBtn').addEventListener('click', function () {
+        broadcastMeshPacket('WAREHOUSE_SYNC', { mode: 'FULL', items: items });
+      });
+      $('clearLogBtn').addEventListener('click', function () {
+        if (confirm('Clear local audit log?')) { logs = []; saveJson(STORE_LOGS, logs); renderLogs(); }
+      });
+      $('csvBtn').addEventListener('click', function () {
+        var rows = [['Name', 'SKU_Bin', 'Category', 'Qty', 'Unit', 'MinAlert', 'UpdatedAt']];
+        activeItems().forEach(function (i) {
+          rows.push([i.name, i.bin || '', i.category, i.qty, i.unit || 'units', i.minQty, new Date(i.updatedAt).toISOString()]);
+        });
+        var csv = rows.map(function (r) {
+          return r.map(function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; }).join(',');
+        }).join('\n');
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+        a.download = 'warehouse-inventory-' + new Date().toISOString().slice(0, 10) + '.csv';
+        a.click();
+      });
+
+      // Floor comms form
+      $('chatForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var text = $('chatInput').value.trim();
+        if (!text) return;
+        $('chatInput').value = '';
+        var msg = { id: uid('wchat'), senderId: identity.nodeId, senderName: identity.nodeName, text: text, ts: Date.now() };
+        chats.push(msg);
+        if (chats.length > 100) chats.shift();
+        saveJson(STORE_CHAT, chats);
+        renderChat();
+        broadcastMeshPacket('WAREHOUSE_CHAT', msg);
+      });
+
+      // --- WebRTC 1-on-1 Voice Calling ---
+      var callState = null; // { callId, peerId, peerName, muted }
+      var pc = null;
+      var localStream = null;
+      var pendingCands = [];
+      var remoteAudio = null;
+      var callTimer = null;
+      var ringCtx = null;
+      var ringTimer = null;
+
+      function startRing(freq, intervalMs) {
+        stopRing();
+        try {
+          var Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          ringCtx = new Ctx();
+          var beep = function () {
+            if (!ringCtx || ringCtx.state === 'closed') return;
+            var o = ringCtx.createOscillator(), g = ringCtx.createGain();
+            o.frequency.setValueAtTime(freq, ringCtx.currentTime);
+            g.gain.setValueAtTime(0.08, ringCtx.currentTime);
+            g.gain.exponentialRampToValueAtTime(0.001, ringCtx.currentTime + 0.35);
+            o.connect(g); g.connect(ringCtx.destination);
+            o.start(); o.stop(ringCtx.currentTime + 0.35);
+          };
+          beep();
+          ringTimer = setInterval(beep, intervalMs);
+        } catch (e) {}
+      }
+      function stopRing() {
+        clearInterval(ringTimer); ringTimer = null;
+        if (ringCtx) { try { ringCtx.close(); } catch (e) {} ringCtx = null; }
+      }
+
+      function showHttpsPromptIfNeeded() {
+        if (!window.isSecureContext && netStatus && netStatus.hasHttps && netStatus.httpsPort) {
+          $('httpsNotice').classList.remove('hidden');
+          $('openHttpsLink').href = 'https://' + window.location.hostname + ':' + netStatus.httpsPort + '/warehouse.html';
+        }
+      }
+
+      async function getMic() {
+        if (localStream) return localStream;
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error('Microphone requires HTTPS on mobile. Use Switch to HTTPS above.');
+        }
+        localStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        });
+        return localStream;
+      }
+
+      function createPeer(targetPeerId, callId) {
+        pc = new RTCPeerConnection({ iceServers: [] });
+        pendingCands = [];
+        pc.onicecandidate = function (ev) {
+          if (ev.candidate) {
+            wsSend({ type: 'VOICE_SIGNAL', targetPeerId: targetPeerId, callId: callId, signal: { type: 'candidate', candidate: ev.candidate } });
+          }
+        };
+        pc.ontrack = function (ev) {
+          if (!remoteAudio) {
+            remoteAudio = document.createElement('audio');
+            remoteAudio.autoplay = true;
+            remoteAudio.setAttribute('playsinline', 'true');
+            document.body.appendChild(remoteAudio);
+          }
+          remoteAudio.srcObject = (ev.streams && ev.streams[0]) ? ev.streams[0] : new MediaStream([ev.track]);
+          remoteAudio.play().catch(function () {});
+        };
+        pc.oniceconnectionstatechange = function () {
+          if (!pc || !callState) return;
+          if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+            stopRing();
+            var started = Date.now();
+            $('callStateLabel').textContent = '00:00 • Connected';
+            clearInterval(callTimer);
+            callTimer = setInterval(function () {
+              var s = Math.floor((Date.now() - started) / 1000);
+              $('callStateLabel').textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0') + ' • Connected';
+            }, 1000);
+          } else if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'closed') {
+            endVoiceCall(true);
+          }
+        };
+        if (localStream) {
+          localStream.getAudioTracks().forEach(function (t) { pc.addTrack(t, localStream); });
+        }
+      }
+
+      function endVoiceCall(silent) {
+        stopRing();
+        clearInterval(callTimer); callTimer = null;
+        if (callState && !silent) {
+          wsSend({ type: 'VOICE_CALL_END', targetPeerId: callState.peerId, callId: callState.callId });
+        }
+        if (pc) { try { pc.close(); } catch (e) {} pc = null; }
+        if (localStream) { localStream.getTracks().forEach(function (t) { t.stop(); }); localStream = null; }
+        if (remoteAudio) { try { remoteAudio.srcObject = null; remoteAudio.remove(); } catch (e) {} remoteAudio = null; }
+        callState = null;
+        pendingCands = [];
+        $('incomingModal').classList.remove('open');
+        $('callBar').classList.remove('open');
+      }
+
+      $('peerList').addEventListener('click', async function (e) {
+        var btn = e.target.closest('[data-call-id]');
+        if (!btn || callState) return;
+        var peerId = btn.getAttribute('data-call-id');
+        var peerName = btn.getAttribute('data-call-name');
+        try {
+          await getMic();
+          var callId = uid('whcall');
+          callState = { callId: callId, peerId: peerId, peerName: peerName, muted: false };
+          createPeer(peerId, callId);
+          $('callPeerLabel').textContent = peerName;
+          $('callStateLabel').textContent = 'Ringing...';
+          $('muteBtn').textContent = 'Mute';
+          $('callBar').classList.add('open');
+          startRing(400, 2200);
+          wsSend({ type: 'VOICE_CALL_INVITE', targetPeerId: peerId, callId: callId });
+        } catch (err) {
+          alert(err.message);
+          endVoiceCall(true);
+        }
+      });
+
+      $('acceptCallBtn').addEventListener('click', async function () {
+        if (!callState) return;
+        stopRing();
+        $('incomingModal').classList.remove('open');
+        try {
+          await getMic();
+          createPeer(callState.peerId, callState.callId);
+          $('callPeerLabel').textContent = callState.peerName;
+          $('callStateLabel').textContent = 'Connecting...';
+          $('callBar').classList.add('open');
+          wsSend({ type: 'VOICE_CALL_ACCEPT', targetPeerId: callState.peerId, callId: callState.callId });
+          var offer = await pc.createOffer({ offerToReceiveAudio: true });
+          await pc.setLocalDescription(offer);
+          wsSend({ type: 'VOICE_SIGNAL', targetPeerId: callState.peerId, callId: callState.callId, signal: { type: 'offer', sdp: offer.sdp } });
+        } catch (err) {
+          alert(err.message);
+          endVoiceCall(false);
+        }
+      });
+
+      $('declineCallBtn').addEventListener('click', function () {
+        if (callState) {
+          wsSend({ type: 'VOICE_CALL_REJECT', targetPeerId: callState.peerId, callId: callState.callId, reason: 'declined' });
+        }
+        endVoiceCall(true);
+      });
+
+      $('endCallBtn').addEventListener('click', function () { endVoiceCall(false); });
+      $('muteBtn').addEventListener('click', function () {
+        if (!callState || !localStream) return;
+        callState.muted = !callState.muted;
+        localStream.getAudioTracks().forEach(function (t) { t.enabled = !callState.muted; });
+        $('muteBtn').textContent = callState.muted ? 'Unmute' : 'Mute';
+      });
+
+      // --- WebSocket Connection ---
+      var ws = null;
+      function wsSend(obj) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify(obj));
+        }
+      }
+
+      function connectWs() {
+        var isHttps = window.location.protocol === 'https:';
+        var proto = isHttps ? 'wss:' : 'ws:';
+        var port = window.location.port || (isHttps ? '8767' : '8765');
+        var url = proto + '//' + window.location.hostname + ':' + port + '/client?type=client&nodeId=' + encodeURIComponent(identity.nodeId) + '&nodeName=' + encodeURIComponent(identity.nodeName);
+        ws = new WebSocket(url);
+
+        ws.onopen = function () {
+          $('meshDot').classList.add('on');
+          $('meshLabel').textContent = 'Wi-Fi Connected';
+          wsSend({ type: 'CLIENT_REGISTER', nodeId: identity.nodeId, nodeName: identity.nodeName });
+          // Ask existing warehouse tabs to share latest stock snapshot
+          broadcastMeshPacket('WAREHOUSE_SYNC', { mode: 'REQUEST' });
+        };
+
+        ws.onmessage = async function (ev) {
+          try {
+            var data = JSON.parse(ev.data);
+            if (data.type === 'NODE_STATUS') {
+              netStatus = data;
+              showHttpsPromptIfNeeded();
+            } else if (data.type === 'PEERS_UPDATED') {
+              peers = data.peers || [];
+              renderPeers();
+            } else if (data.type === 'PACKET_RECEIVED' && data.packet) {
+              var p = data.packet;
+              if (p.senderId === identity.nodeId) return;
+              if (p.type === 'WAREHOUSE_SYNC' && p.payload) {
+                if (p.payload.mode === 'REQUEST' && activeItems().length > 0) {
+                  broadcastMeshPacket('WAREHOUSE_SYNC', { mode: 'FULL', items: items });
+                } else {
+                  mergeRemoteItems(p.payload.items);
+                }
+              } else if (p.type === 'WAREHOUSE_CHAT' && p.payload && p.payload.text) {
+                if (!chats.some(function (c) { return c.id === p.payload.id; })) {
+                  chats.push(p.payload);
+                  if (chats.length > 100) chats.shift();
+                  saveJson(STORE_CHAT, chats);
+                  renderChat();
+                }
+              }
+            } else if (data.type === 'VOICE_CALL_INVITE') {
+              if (callState) {
+                wsSend({ type: 'VOICE_CALL_REJECT', targetPeerId: data.callerId, callId: data.callId, reason: 'busy' });
+                return;
+              }
+              callState = { callId: data.callId, peerId: data.callerId, peerName: data.callerName || 'Peer', muted: false };
+              $('incomingCaller').textContent = (data.callerName || 'Operator') + ' is calling...';
+              $('incomingModal').classList.add('open');
+              startRing(440, 1600);
+            } else if (data.type === 'VOICE_CALL_ACCEPT') {
+              stopRing();
+              if (callState) $('callStateLabel').textContent = 'Connecting audio...';
+            } else if (data.type === 'VOICE_CALL_REJECT') {
+              alert(data.reason === 'busy' ? 'Peer is busy' : (data.reason === 'offline' ? 'Peer is offline' : 'Call declined'));
+              endVoiceCall(true);
+            } else if (data.type === 'VOICE_CALL_END') {
+              endVoiceCall(true);
+            } else if (data.type === 'VOICE_SIGNAL' && pc && callState && data.callId === callState.callId) {
+              var sig = data.signal;
+              if (sig.type === 'offer') {
+                await pc.setRemoteDescription(new RTCSessionDescription({ type: 'offer', sdp: sig.sdp }));
+                while (pendingCands.length) { try { await pc.addIceCandidate(new RTCIceCandidate(pendingCands.shift())); } catch (e) {} }
+                var ans = await pc.createAnswer();
+                await pc.setLocalDescription(ans);
+                wsSend({ type: 'VOICE_SIGNAL', targetPeerId: data.senderId, callId: data.callId, signal: { type: 'answer', sdp: ans.sdp } });
+              } else if (sig.type === 'answer') {
+                await pc.setRemoteDescription(new RTCSessionDescription({ type: 'answer', sdp: sig.sdp }));
+                while (pendingCands.length) { try { await pc.addIceCandidate(new RTCIceCandidate(pendingCands.shift())); } catch (e) {} }
+              } else if (sig.type === 'candidate' && sig.candidate) {
+                if (!pc.remoteDescription) pendingCands.push(sig.candidate);
+                else { try { await pc.addIceCandidate(new RTCIceCandidate(sig.candidate)); } catch (e) {} }
+              }
+            }
+          } catch (e) {}
+        };
+
+        ws.onclose = function () {
+          $('meshDot').classList.remove('on');
+          $('meshLabel').textContent = 'Offline Mode';
+          setTimeout(connectWs, 3500);
+        };
+      }
+
+      $('refreshPeersBtn').addEventListener('click', function () { wsSend({ type: 'REFRESH_DISCOVERY' }); });
+
+      // --- Share QR Modal ---
+      function getShareUrl() {
+        var ip = (netStatus && netStatus.localIp && netStatus.localIp !== '127.0.0.1') ? netStatus.localIp : window.location.hostname;
+        var httpPort = (netStatus && netStatus.httpPort) || '8765';
+        var httpsPort = (netStatus && netStatus.httpsPort) || '8767';
+        if (qrUseHttps && netStatus && netStatus.hasHttps) {
+          return 'https://' + ip + ':' + httpsPort + '/warehouse.html';
+        }
+        return 'http://' + ip + ':' + httpPort + '/warehouse.html';
+      }
+
+      function updateQr() {
+        var url = getShareUrl();
+        $('qrUrlText').textContent = url;
+        if (netStatus && netStatus.hasHttps) {
+          $('qrProtoWrap').classList.remove('hidden');
+          $('qrHttpBtn').classList.toggle('btn-primary', !qrUseHttps);
+          $('qrHttpsBtn').classList.toggle('btn-primary', qrUseHttps);
+        }
+        if (window.WarehouseQR && window.WarehouseQR.toDataURL) {
+          window.WarehouseQR.toDataURL(url, { width: 200, margin: 1 }).then(function (dataUrl) {
+            $('qrImg').src = dataUrl;
+          }).catch(function () {});
+        }
+      }
+
+      $('qrBtn').addEventListener('click', function () { updateQr(); $('qrModal').classList.add('open'); });
+      $('closeQrBtn').addEventListener('click', function () { $('qrModal').classList.remove('open'); });
+      $('qrHttpBtn').addEventListener('click', function () { qrUseHttps = false; updateQr(); });
+      $('qrHttpsBtn').addEventListener('click', function () { qrUseHttps = true; updateQr(); });
+      $('copyUrlBtn').addEventListener('click', function () {
+        var url = getShareUrl();
+        if (navigator.clipboard) navigator.clipboard.writeText(url);
+        $('copyUrlBtn').textContent = 'Copied';
+        setTimeout(function () { $('copyUrlBtn').textContent = 'Copy Link'; }, 1500);
+      });
+      $('shareUrlBtn').addEventListener('click', function () {
+        var url = getShareUrl();
+        if (navigator.share) {
+          navigator.share({ title: 'WAYLINE Warehouse', url: url }).catch(function () {});
+        } else if (navigator.clipboard) {
+          navigator.clipboard.writeText(url);
+        }
+      });
+
+      // Fetch /api/status initially so Share QR works even before WS connects
+      fetch('/api/status').then(function (r) { return r.json(); }).then(function (s) {
+        netStatus = s;
+        showHttpsPromptIfNeeded();
+      }).catch(function () {});
+
+      renderStock();
+      renderLogs();
+      renderChat();
+      renderPeers();
+      connectWs();
+    })();
+  </script>
+</body>
+</html>

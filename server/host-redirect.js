@@ -158,10 +158,14 @@ export function isCaptiveProbeRequest(reqUrl = '', userAgent = '') {
  */
 export function buildCaptivePortalPage(targetUrl, httpsUrl = null) {
   const cleanHttp = String(targetUrl || '').replace(/\/$/, '');
-  const chromeIntentUrl = cleanHttp.replace(/^http:\/\//, 'intent://') + '/#Intent;scheme=http;package=com.android.chrome;end';
+  const cleanHttps = httpsUrl ? String(httpsUrl).replace(/\/$/, '') : '';
+  const primaryUrl = cleanHttps || cleanHttp;
+  const isHttps = Boolean(cleanHttps);
+  const scheme = isHttps ? 'https' : 'http';
+  const chromeIntentUrl = `${primaryUrl.replace(/^https?:\/\//, 'intent://')}/#Intent;scheme=${scheme};package=com.android.chrome;end`;
   const caCertUrl = `${cleanHttp}/wayline-ca.crt`;
-  const httpsBlock = httpsUrl
-    ? `<div class="box"><strong>Full Offline PWA & Voice:</strong><p class="muted">Install the local certificate once, then open HTTPS for 1-tap Chrome app install.</p><div class="row"><a href="${caCertUrl}" class="btn btn-sec">Trust Cert</a><a href="${httpsUrl}" class="btn btn-sec">Open HTTPS</a></div></div>`
+  const httpsBlock = isHttps
+    ? `<div class="box"><strong>HTTPS Certificate &amp; Fallback:</strong><p class="muted">If Chrome shows a warning, tap <em>Advanced → Proceed</em> or trust the local cert once:</p><div class="row"><a href="${caCertUrl}" class="btn btn-sec">Trust Cert</a><a href="${cleanHttp}/" class="btn btn-sec">Fallback HTTP</a></div></div>`
     : '';
 
   return `<!DOCTYPE html>
@@ -188,12 +192,12 @@ export function buildCaptivePortalPage(targetUrl, httpsUrl = null) {
 <body>
   <div class="card">
     <h1>WAYLINE Emergency Mesh</h1>
-    <p>Open in your main browser (Chrome or Safari) to install the offline app and receive SOS alerts.</p>
-    <div class="url" id="wurl">${cleanHttp}</div>
-    <a href="${chromeIntentUrl}" class="btn btn-primary">Open in Chrome &amp; Install App</a>
-    <a href="${cleanHttp}/" class="btn btn-dark">Launch WAYLINE Web App</a>
-    <button type="button" class="btn btn-sec" onclick="navigator.clipboard&&navigator.clipboard.writeText('${cleanHttp}/').then(function(){document.getElementById('cp').textContent='Copied! Paste in Safari/Chrome';})">
-      <span id="cp">Copy Link (iOS / Safari)</span>
+    <p>Open in your main browser (Chrome or Safari) over ${isHttps ? 'HTTPS' : 'HTTP'} to install the offline app, mic &amp; SOS alerts.</p>
+    <div class="url" id="wurl">${primaryUrl}</div>
+    <a href="${chromeIntentUrl}" class="btn btn-primary">Open in Chrome (${isHttps ? 'HTTPS' : 'HTTP'})</a>
+    <a href="${primaryUrl}/" class="btn btn-dark">Launch WAYLINE (${isHttps ? 'HTTPS' : 'HTTP'})</a>
+    <button type="button" class="btn btn-sec" onclick="navigator.clipboard&&navigator.clipboard.writeText('${primaryUrl}/').then(function(){document.getElementById('cp').textContent='Copied! Paste in Safari/Chrome';})">
+      <span id="cp">Copy ${isHttps ? 'HTTPS ' : ''}Link (iOS / Safari)</span>
     </button>
     ${httpsBlock}
   </div>
@@ -322,9 +326,10 @@ export class HostRedirectLayer {
           return;
         }
 
-        // Direct browser web request on port 80: redirect cleanly to the WAYLINE app
+        // Direct browser web request on port 80: redirect to HTTPS when available (or HTTP fallback)
+        const directTarget = httpsUrl || targetUrl;
         res.writeHead(302, {
-          'Location': targetUrl,
+          'Location': directTarget,
           'Content-Type': 'text/html',
           'Cache-Control': 'no-cache, no-store, must-revalidate',
           'Pragma': 'no-cache',

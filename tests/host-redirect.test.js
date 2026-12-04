@@ -146,8 +146,11 @@ assert.strictEqual(isCaptiveProbeRequest('/', 'CaptiveNetworkSupport-400 wispr')
 assert.strictEqual(isCaptiveProbeRequest('/', 'Mozilla/5.0 Chrome/120.0'), false);
 
 const portalHtml = buildCaptivePortalPage('http://192.168.137.1:8765/', 'https://192.168.137.1:8767/');
-assert.ok(portalHtml.includes('intent://192.168.137.1:8765/#Intent;scheme=http;package=com.android.chrome;end'), 'Must include Android Chrome intent breakout');
+assert.ok(portalHtml.includes('intent://192.168.137.1:8767/#Intent;scheme=https;package=com.android.chrome;end'), 'Must include Android Chrome HTTPS intent breakout when HTTPS is active');
 assert.ok(portalHtml.includes('wayline-ca.crt'), 'Must include trust cert download when HTTPS is active');
 assert.ok(!/Success/i.test(portalHtml), 'Must NOT include the word Success so iOS CNA keeps portal popup open');
+
+const httpOnlyPortalHtml = buildCaptivePortalPage('http://192.168.137.1:8765/', null);
+assert.ok(httpOnlyPortalHtml.includes('intent://192.168.137.1:8765/#Intent;scheme=http;package=com.android.chrome;end'), 'Must fall back to HTTP Chrome intent when HTTPS is unavailable');
 
 console.log('✓ All Host-Level Captive Portal & Redirection tests PASSED successfully!\n');
