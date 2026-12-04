@@ -100,11 +100,20 @@ export const App: React.FC = () => {
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
     window.addEventListener('appinstalled', handleAppInstalled);
+
+    let popupTimer: any = null;
+    try {
+      if (!isStandalone && !localStorage.getItem('wayline_install_modal_dismissed')) {
+        popupTimer = setTimeout(() => setShowInstallModal(true), 700);
+      }
+    } catch {}
+
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
       window.removeEventListener('appinstalled', handleAppInstalled);
+      if (popupTimer) clearTimeout(popupTimer);
     };
-  }, []);
+  }, [isStandalone]);
 
   const handleInstallClick = async () => {
     if (deferredPrompt) {
@@ -187,8 +196,15 @@ export const App: React.FC = () => {
 
   const activeIncidentsCount = incidents.filter(i => i.status === 'ACTIVE').length;
 
+  const dismissInstallModal = () => {
+    setShowInstallModal(false);
+    try {
+      localStorage.setItem('wayline_install_modal_dismissed', '1');
+    } catch {}
+  };
+
   return (
-    <div className="app-container">
+    <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', width: '100%' }}>
       {/* PWA Home Screen Installation Prompt */}
       {showInstallBanner && !isStandalone && (
         <div style={{
@@ -201,6 +217,7 @@ export const App: React.FC = () => {
           justifyContent: 'space-between',
           gap: 8,
           fontSize: '0.78rem',
+          width: '100%',
           zIndex: 90
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden' }}>
@@ -232,6 +249,8 @@ export const App: React.FC = () => {
           </div>
         </div>
       )}
+
+      <div className="app-container" style={{ flex: 1, minHeight: 0 }}>
 
       {/* Navigation Shell */}
       <Navigation
@@ -330,16 +349,20 @@ export const App: React.FC = () => {
 
       {/* Persistent Active Call / Voice Room Floating Bar */}
       <FloatingCallBar />
+      </div>
 
-      {/* Fallback Cross-Platform PWA Install Guide Modal */}
+      {/* Auto-Popup Cross-Platform PWA Install Dialog */}
       {showInstallModal && !isStandalone && (
-        <div className="modal-overlay" onClick={() => setShowInstallModal(false)}>
+        <div className="modal-overlay" onClick={dismissInstallModal}>
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <h3 style={{ fontSize: '1.05rem', fontWeight: 900, margin: 0 }}>Install WAYLINE App</h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Download size={18} color="var(--color-blue)" />
+                <h3 style={{ fontSize: '1.05rem', fontWeight: 900, margin: 0 }}>Install WAYLINE App</h3>
+              </div>
               <button
                 type="button"
-                onClick={() => setShowInstallModal(false)}
+                onClick={dismissInstallModal}
                 aria-label="Close install guide"
                 style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4, color: 'var(--color-ink)' }}
               >
@@ -347,9 +370,24 @@ export const App: React.FC = () => {
               </button>
             </div>
 
-            {typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent) ? (
+            <p style={{ fontSize: '0.82rem', color: 'var(--color-ink-muted)', marginBottom: 12, lineHeight: 1.45 }}>
+              Add WAYLINE to your Home Screen for instant offline launch and SOS alerts without needing internet.
+            </p>
+
+            {deferredPrompt ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn-tactile"
+                  style={{ width: '100%', background: 'var(--color-blue)', color: '#FFFFFF', borderColor: 'var(--color-blue)', padding: '12px' }}
+                  onClick={handleInstallClick}
+                >
+                  <Download size={16} />
+                  <span>Install WAYLINE Now</span>
+                </button>
+              </div>
+            ) : typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent) ? (
               <div style={{ fontSize: '0.84rem', lineHeight: 1.5, color: 'var(--color-ink-muted)' }}>
-                <p style={{ marginBottom: 10 }}>iOS Safari requires manual Home Screen installation:</p>
                 <div style={{ background: 'var(--color-paper)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', padding: 12, color: 'var(--color-ink)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
                     <Share size={15} color="var(--color-blue)" />
@@ -363,19 +401,19 @@ export const App: React.FC = () => {
                 <div style={{ background: 'var(--color-paper)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', padding: 12, color: 'var(--color-ink)' }}>
                   <div style={{ fontWeight: 700, marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
                     <MoreVertical size={15} color="var(--color-blue)" />
-                    <span>Quick Shortcut Install (Any Browser)</span>
+                    <span>Install Now (Works Immediately)</span>
                   </div>
-                  <div>Open your browser menu (<strong>⋮</strong>) and tap <strong>Add to home screen</strong> or <strong>Install app</strong>.</div>
+                  <div>Tap your browser menu (<strong>⋮</strong>) and choose <strong>Add to home screen</strong> or <strong>Install app</strong>.</div>
                 </div>
 
                 {transportState.hasHttps && transportState.httpsListeningAddress && !window.isSecureContext && (
                   <div style={{ background: 'var(--color-blue-tint)', border: '1px solid var(--color-blue-border)', borderRadius: 'var(--radius-sm)', padding: 12, color: 'var(--color-ink)' }}>
                     <div style={{ fontWeight: 700, marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
                       <ShieldCheck size={15} color="var(--color-blue)" />
-                      <span>Full Offline PWA & Voice (HTTPS)</span>
+                      <span>Optional: Full 1-Tap PWA + Voice (HTTPS)</span>
                     </div>
                     <p style={{ fontSize: '0.78rem', color: 'var(--color-ink-muted)', marginBottom: 8 }}>
-                      Local HTTP links block automatic 1-tap PWA installation. Install the local trust cert once, then open HTTPS:
+                      Install the local certificate once to trust HTTPS on local Wi-Fi:
                     </p>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                       <a href="/wayline-ca.crt" download="wayline-ca.crt" className="btn-tactile btn-sm" style={{ textDecoration: 'none' }}>
@@ -393,6 +431,25 @@ export const App: React.FC = () => {
                 )}
               </div>
             )}
+
+            <button
+              type="button"
+              onClick={dismissInstallModal}
+              style={{
+                marginTop: 14,
+                width: '100%',
+                background: 'transparent',
+                border: '1px solid var(--color-border)',
+                borderRadius: 'var(--radius-sm)',
+                padding: '8px 12px',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                color: 'var(--color-ink-muted)',
+                cursor: 'pointer'
+              }}
+            >
+              Not Now
+            </button>
           </div>
         </div>
       )}

@@ -18,7 +18,8 @@ import {
   Lock,
   Download,
   ChevronRight,
-  ExternalLink
+  ExternalLink,
+  Share2
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { 
@@ -60,19 +61,16 @@ export const FieldDesk: React.FC<FieldDeskProps> = ({
   const [wifiSsid, setWifiSsid] = useState('WAYLINE_MESH');
   const [wifiPassword, setWifiPassword] = useState('wayline123');
   const [qrDataUrl, setQrDataUrl] = useState('');
-  const [selectedUrlOverride, setSelectedUrlOverride] = useState('');
+  const [preferHttpsQr, setPreferHttpsQr] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
   const activeIncidents = incidents.filter(i => i.status === 'ACTIVE');
   const recentMessages = messages.slice(-3).reverse();
 
-  // Dynamic application URL: adapts to actual host IP, Wi-Fi hotspot, or manual selection
-  const defaultAppUrl = getCanonicalAppUrl(
-    transportState.listeningAddress,
-    transportState.httpsListeningAddress,
-    transportState.hasHttps
-  );
-  const canonicalAppUrl = selectedUrlOverride || defaultAppUrl;
+  // Dynamic application URL: HTTP avoids self-signed SSL wall on new phones; HTTPS unlocks voice + 1-tap WebAPK
+  const canonicalAppUrl = preferHttpsQr
+    ? getCanonicalAppUrl(transportState.listeningAddress, transportState.httpsListeningAddress, transportState.hasHttps)
+    : getCanonicalAppUrl(transportState.listeningAddress, null, false);
 
   useEffect(() => {
     const payload = qrMode === 'wifi'
@@ -92,6 +90,20 @@ export const FieldDesk: React.FC<FieldDeskProps> = ({
     } catch (err) {
       console.warn('Copy failed', err);
     }
+  };
+
+  const handleShareLink = async () => {
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try {
+        await navigator.share({
+          title: 'WAYLINE Emergency Mesh',
+          text: 'Open WAYLINE on Wi-Fi and add to Home Screen:',
+          url: canonicalAppUrl
+        });
+        return;
+      } catch {}
+    }
+    handleCopyLink();
   };
 
   return (
@@ -184,7 +196,16 @@ export const FieldDesk: React.FC<FieldDeskProps> = ({
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn-tactile btn-sm"
+              onClick={handleShareLink}
+              title="Share WAYLINE link with nearby devices"
+            >
+              <Share2 size={13} />
+              <span>Share</span>
+            </button>
             <button
               type="button"
               className="btn-tactile btn-sm"
@@ -192,7 +213,7 @@ export const FieldDesk: React.FC<FieldDeskProps> = ({
               title="Copy join link"
             >
               {copiedLink ? <Check size={13} /> : <Copy size={13} />}
-              <span>{copiedLink ? 'Copied' : 'Copy Link'}</span>
+              <span>{copiedLink ? 'Copied' : 'Copy'}</span>
             </button>
             <button
               type="button"
@@ -559,7 +580,52 @@ export const FieldDesk: React.FC<FieldDeskProps> = ({
               {qrMode === 'app' ? canonicalAppUrl : `Wi-Fi: ${wifiSsid}`}
             </div>
 
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 10 }}>
+            {qrMode === 'app' && transportState.hasHttps && transportState.httpsListeningAddress && (
+              <div style={{ marginTop: 8, display: 'inline-flex', gap: 4, background: 'var(--color-paper-dark)', padding: 2, borderRadius: 'var(--radius-sm)' }}>
+                <button
+                  type="button"
+                  onClick={() => setPreferHttpsQr(false)}
+                  style={{
+                    padding: '3px 8px',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    border: 'none',
+                    borderRadius: 4,
+                    background: !preferHttpsQr ? 'var(--color-paper-card)' : 'transparent',
+                    color: 'var(--color-ink)',
+                    cursor: 'pointer'
+                  }}
+                >
+                  HTTP (Instant Open)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreferHttpsQr(true)}
+                  style={{
+                    padding: '3px 8px',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    border: 'none',
+                    borderRadius: 4,
+                    background: preferHttpsQr ? 'var(--color-paper-card)' : 'transparent',
+                    color: 'var(--color-ink)',
+                    cursor: 'pointer'
+                  }}
+                >
+                  HTTPS (Voice + Cert)
+                </button>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 10, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn-tactile btn-sm"
+                onClick={handleShareLink}
+              >
+                <Share2 size={13} />
+                <span>Share</span>
+              </button>
               <button
                 type="button"
                 className="btn-tactile btn-sm"
@@ -583,10 +649,11 @@ export const FieldDesk: React.FC<FieldDeskProps> = ({
             {/* Expandable Technical Setup Guide */}
             <details style={{ marginTop: 12, textAlign: 'left', fontSize: '0.74rem', color: 'var(--color-ink-muted)', background: 'var(--color-paper)', padding: '8px 10px', borderRadius: 'var(--radius-sm)' }}>
               <summary style={{ cursor: 'pointer', fontWeight: 700, color: 'var(--color-ink)' }}>
-                Offline Installation & Adapter Settings
+                Wi-Fi Auto-Popup &amp; Offline Install Guide
               </summary>
               <div style={{ marginTop: 6, lineHeight: 1.45 }}>
-                <div>• <strong>Add to Home Screen:</strong> In Safari/Chrome, tap Share/Menu → <em>Add to Home Screen</em> for native offline launch.</div>
+                <div>• <strong>Same Wi-Fi Router:</strong> Regular Wi-Fi routers send DNS to the router instead of this device. Share the link/QR above, or set your router&apos;s DHCP DNS to this host IP so connecting phones pop up automatically.</div>
+                <div style={{ marginTop: 4 }}>• <strong>Install App:</strong> Once opened, tap the popup or browser menu → <em>Add to Home Screen</em>.</div>
                 {transportState.availableInterfaces && transportState.availableInterfaces.length > 0 && (
                   <div style={{ marginTop: 6 }}>
                     <strong>Detected Subnet Interfaces:</strong>

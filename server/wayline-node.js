@@ -1110,7 +1110,14 @@ server.listen(HTTP_PORT, '0.0.0.0', () => {
   console.log(`[WAYLINE] Zero-Config mDNS:          http://wayline.local:${HTTP_PORT} (PC/iOS; Android requires IP/localhost)`);
   if (httpsServer) {
     console.log(`[WAYLINE] Secure HTTPS Server:       https://${LOCAL_IP}:${HTTPS_PORT} (WebRTC Voice Ready)`);
-    console.log(`[WAYLINE] Root CA Certificate:       http://${LOCAL_IP}:${HTTP_PORT}/wayline-ca.crt\n`);
+    console.log(`[WAYLINE] Root CA Certificate:       http://${LOCAL_IP}:${HTTP_PORT}/wayline-ca.crt`);
+  }
+  const isHotspotPrimary = LOCAL_IP.startsWith('192.168.137.') || LOCAL_IP.startsWith('192.168.43.');
+  if (LOCAL_IP !== '127.0.0.1' && !isHotspotPrimary) {
+    console.log(`[WAYLINE] Router/LAN Notice:         Connecting phones get DNS from your Wi-Fi router, NOT this PC.`);
+    console.log(`[WAYLINE]                            To auto-popup on Wi-Fi join, set Router DNS -> ${LOCAL_IP} (or share http://${LOCAL_IP}:${HTTP_PORT}).\n`);
+  } else {
+    console.log('');
   }
 });
 
