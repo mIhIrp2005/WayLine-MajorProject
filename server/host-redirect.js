@@ -143,12 +143,72 @@ export function forwardDnsQuery(query, rinfo, dnsSocket, upstreamServer = '8.8.8
 }
 
 /**
+ * Checks if an HTTP request is an OS captive portal connectivity probe or mini-webview
+ */
+export function isCaptiveProbeRequest(reqUrl = '', userAgent = '') {
+  return (
+    /generate_204|gen_204|hotspot-detect\.html|connecttest\.txt|ncsi\.txt|canonical\.html|success\.txt|\/portal(\?|$)/i.test(reqUrl) ||
+    /CaptiveNetworkSupport|CaptivePortalLogin/i.test(userAgent)
+  );
+}
+
+/**
+ * Generates a captive portal breakout page (avoids the word "Success" so iOS CNA keeps the popup open)
+ * Guides users out of the restricted OS mini-webview into Chrome/Safari so PWA installation works.
+ */
+export function buildCaptivePortalPage(targetUrl, httpsUrl = null) {
+  const cleanHttp = String(targetUrl || '').replace(/\/$/, '');
+  const chromeIntentUrl = cleanHttp.replace(/^http:\/\//, 'intent://') + '/#Intent;scheme=http;package=com.android.chrome;end';
+  const caCertUrl = `${cleanHttp}/wayline-ca.crt`;
+  const httpsBlock = httpsUrl
+    ? `<div class="box"><strong>Full Offline PWA & Voice:</strong><p class="muted">Install the local certificate once, then open HTTPS for 1-tap Chrome app install.</p><div class="row"><a href="${caCertUrl}" class="btn btn-sec">Trust Cert</a><a href="${httpsUrl}" class="btn btn-sec">Open HTTPS</a></div></div>`
+    : '';
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WAYLINE Network Gateway</title>
+  <style>
+    body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#F4F0E8;color:#23201B;margin:0;padding:20px;display:flex;justify-content:center;align-items:center;min-height:100vh;box-sizing:border-box;}
+    .card{background:#FCFAF6;border:1px solid #E0D8C8;border-radius:14px;padding:22px;max-width:400px;width:100%;box-shadow:0 4px 16px rgba(35,32,27,0.08);text-align:center;}
+    h1{margin:0 0 6px;font-size:1.25rem;}
+    p{margin:0 0 14px;font-size:0.86rem;color:#666158;line-height:1.45;}
+    .url{font-family:ui-monospace,Menlo,monospace;font-size:0.82rem;background:#EBE5D8;padding:8px 10px;border-radius:8px;word-break:break-all;margin-bottom:14px;font-weight:700;}
+    .btn{display:block;width:100%;box-sizing:border-box;padding:12px 14px;border-radius:8px;text-decoration:none;font-weight:700;font-size:0.9rem;margin-bottom:8px;border:none;cursor:pointer;}
+    .btn-primary{background:#2563EB;color:#FFFFFF;}
+    .btn-dark{background:#23201B;color:#FFFFFF;}
+    .btn-sec{background:#EBE5D8;color:#23201B;border:1px solid #CDC4B2;flex:1;display:inline-block;}
+    .row{display:flex;gap:8px;}
+    .box{margin-top:12px;padding-top:12px;border-top:1px solid #E0D8C8;text-align:left;font-size:0.8rem;}
+    .muted{font-size:0.76rem;margin:4px 0 8px;}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>WAYLINE Emergency Mesh</h1>
+    <p>Open in your main browser (Chrome or Safari) to install the offline app and receive SOS alerts.</p>
+    <div class="url" id="wurl">${cleanHttp}</div>
+    <a href="${chromeIntentUrl}" class="btn btn-primary">Open in Chrome &amp; Install App</a>
+    <a href="${cleanHttp}/" class="btn btn-dark">Launch WAYLINE Web App</a>
+    <button type="button" class="btn btn-sec" onclick="navigator.clipboard&&navigator.clipboard.writeText('${cleanHttp}/').then(function(){document.getElementById('cp').textContent='Copied! Paste in Safari/Chrome';})">
+      <span id="cp">Copy Link (iOS / Safari)</span>
+    </button>
+    ${httpsBlock}
+  </div>
+</body>
+</html>`;
+}
+
+/**
  * Host-Level Captive Portal & Dynamic PWA Redirection Controller
  */
 export class HostRedirectLayer {
   constructor(options = {}) {
     this.getBestIpForClient = options.getBestIpForClient || ((ip) => '127.0.0.1');
     this.getDynamicPwaUrl = options.getDynamicPwaUrl || ((clientIp, rawLocal) => 'http://127.0.0.1:8765/');
+    this.getHttpsUrl = options.getHttpsUrl || (() => null);
     this.isVerbose = options.isVerbose || false;
     this.upstreamDns = options.upstreamDns || '8.8.8.8';
 
@@ -184,7 +244,7 @@ export class HostRedirectLayer {
       this.dnsSocket = dgram.createSocket('udp4');
 
       this.dnsSocket.on('error', (err) => {
-        if (this.isVerbose) console.warn('[WAYLINE HostRedirect] Port 53 DNS notice:', err.message);
+        console.warn(`[WAYLINE] Captive DNS UDP:${port} unavailable (${err.code || err.message}) — Wi-Fi auto-popup disabled on this host unless router/hotspot DNS points here.`);
       });
 
       this.dnsSocket.on('message', (query, rinfo) => {
@@ -230,6 +290,8 @@ export class HostRedirectLayer {
         const rawLocal = (req.socket.localAddress || '').replace(/^.*:/, '');
         const clientIp = (req.socket.remoteAddress || '').replace(/^.*:/, '');
         const targetUrl = this.getDynamicPwaUrl(clientIp, rawLocal);
+        const httpsUrl = this.getHttpsUrl(clientIp, rawLocal);
+        const portalUrl = targetUrl.replace(/\/$/, '') + '/portal';
 
         // RFC 8908 Captive Portal JSON API
         if (req.url && req.url.includes('.well-known/captive-portal')) {
@@ -241,15 +303,26 @@ export class HostRedirectLayer {
           });
           res.end(JSON.stringify({
             captive: true,
-            'user-portal-url': targetUrl,
-            'venue-info-url': targetUrl,
+            'user-portal-url': portalUrl,
+            'venue-info-url': portalUrl,
             'can-extend-session': false
           }));
           return;
         }
 
-        // Standard OS captive probe and web traffic redirect
-        const chromeIntentUrl = targetUrl.replace(/^http:\/\//, 'intent://') + '#Intent;scheme=http;package=com.android.chrome;end';
+        // OS captive probe requests: serve dedicated breakout HTML (no "Success" word, no blind 302 into locked CNA)
+        if (isCaptiveProbeRequest(req.url || '', req.headers['user-agent'] || '')) {
+          res.writeHead(200, {
+            'Content-Type': 'text/html',
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            'Pragma': 'no-cache',
+            'Expires': '0'
+          });
+          res.end(buildCaptivePortalPage(targetUrl, httpsUrl));
+          return;
+        }
+
+        // Direct browser web request on port 80: redirect cleanly to the WAYLINE app
         res.writeHead(302, {
           'Location': targetUrl,
           'Content-Type': 'text/html',
@@ -257,11 +330,11 @@ export class HostRedirectLayer {
           'Pragma': 'no-cache',
           'Expires': '0'
         });
-        res.end(`<!DOCTYPE html><html><head><meta http-equiv="refresh" content="0;url=${targetUrl}"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>WAYLINE Emergency Network</title><style>body{font-family:sans-serif;padding:24px;text-align:center;background:#F7F3E8;color:#292D29;}a.btn{display:inline-block;margin-top:12px;padding:12px 18px;background:#292D29;color:#FFF;border-radius:8px;text-decoration:none;font-weight:bold;}</style></head><body><script>window.location.replace("${targetUrl}");</script><h2>WAYLINE Emergency Mesh</h2><p>Redirecting to <a href="${targetUrl}">WAYLINE Emergency App</a>...</p><p><a href="${chromeIntentUrl}" class="btn">Open in Chrome (Full Features & Audio)</a></p></body></html>`);
+        res.end(buildCaptivePortalPage(targetUrl, httpsUrl));
       });
 
       this.captiveHttp.on('error', (err) => {
-        if (this.isVerbose) console.warn('[WAYLINE HostRedirect] Port 80 redirect notice:', err.message);
+        console.warn(`[WAYLINE] Captive HTTP:${port} unavailable (${err.code || err.message}) — Port 80 auto-redirect disabled.`);
       });
 
       this.captiveHttp.listen(port, host, () => {

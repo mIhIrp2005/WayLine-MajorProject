@@ -9,7 +9,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { WebSocketServer, WebSocket } from 'ws';
 import { generateCertificates } from './generate-cert.js';
-import { HostRedirectLayer } from './host-redirect.js';
+import { HostRedirectLayer, isCaptiveProbeRequest, buildCaptivePortalPage } from './host-redirect.js';
 
 // Native .env file loader
 try {
@@ -252,7 +252,7 @@ const handleHttpRequest = (req, res) => {
     const targetHost = (rawLocal && rawLocal !== '127.0.0.1' && rawLocal !== '0.0.0.0')
       ? rawLocal 
       : getBestIpForClient(clientIp);
-    const target = `http://${targetHost}:${HTTP_PORT}/`;
+    const portalUrl = `http://${targetHost}:${HTTP_PORT}/portal`;
     res.writeHead(200, {
       'Content-Type': 'application/captive+json',
       'Access-Control-Allow-Origin': '*',
@@ -262,28 +262,28 @@ const handleHttpRequest = (req, res) => {
     });
     res.end(JSON.stringify({
       captive: true,
-      'user-portal-url': target,
-      'venue-info-url': target,
+      'user-portal-url': portalUrl,
+      'venue-info-url': portalUrl,
       'can-extend-session': false
     }));
     return;
   }
 
-  if (/generate_204|gen_204|hotspot-detect\.html|connecttest\.txt|ncsi\.txt/i.test(url.pathname)) {
+  if (isCaptiveProbeRequest(url.pathname, req.headers['user-agent'] || '') && url.pathname !== '/wayline-ca.crt') {
     const rawLocal = (req.socket.localAddress || '').replace(/^.*:/, '');
     const clientIp = (req.socket.remoteAddress || '').replace(/^.*:/, '');
     const targetHost = (rawLocal && rawLocal !== '127.0.0.1' && rawLocal !== '0.0.0.0')
       ? rawLocal 
       : getBestIpForClient(clientIp);
     const target = `http://${targetHost}:${HTTP_PORT}/`;
-    res.writeHead(302, { 
-      'Location': target, 
+    const httpsTarget = sslCredentials ? `https://${targetHost}:${HTTPS_PORT}/` : null;
+    res.writeHead(200, { 
       'Content-Type': 'text/html',
       'Cache-Control': 'no-cache, no-store, must-revalidate',
       'Pragma': 'no-cache',
       'Expires': '0'
     });
-    res.end(`<!DOCTYPE html><html><head><meta http-equiv="refresh" content="0;url=${target}"><title>WAYLINE Emergency Network</title></head><body><script>window.location.replace("${target}");</script><p><a href="${target}">Connect to WAYLINE</a></p></body></html>`);
+    res.end(buildCaptivePortalPage(target, httpsTarget));
     return;
   }
 
@@ -1081,6 +1081,13 @@ const hostRedirect = new HostRedirectLayer({
       ? rawLocal 
       : getBestIpForClient(clientIp);
     return `http://${targetHost}:${HTTP_PORT}/`;
+  },
+  getHttpsUrl: (clientIp, rawLocal) => {
+    if (!sslCredentials) return null;
+    const targetHost = (rawLocal && rawLocal !== '127.0.0.1' && rawLocal !== '0.0.0.0')
+      ? rawLocal 
+      : getBestIpForClient(clientIp);
+    return `https://${targetHost}:${HTTPS_PORT}/`;
   },
   isVerbose: IS_VERBOSE,
   upstreamDns: process.env.WAYLINE_UPSTREAM_DNS || '8.8.8.8'

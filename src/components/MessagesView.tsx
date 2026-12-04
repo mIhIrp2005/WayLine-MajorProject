@@ -194,7 +194,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
         gap: 8, 
         padding: '10px 12px', 
         background: 'var(--color-paper-card)', 
-        border: '2px solid var(--color-ink)', 
+        border: '1px solid var(--color-border)', 
         borderRadius: 'var(--radius-md)', 
         marginBottom: 16,
         boxShadow: 'var(--shadow-tactile)'
@@ -371,7 +371,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
             minWidth: 0,
             padding: '10px 14px',
             borderRadius: 'var(--radius-md)',
-            border: '2px solid var(--color-ink)',
+            border: '1px solid var(--color-border)',
             background: 'var(--color-paper-card)',
             fontSize: '0.95rem',
             fontFamily: 'inherit',

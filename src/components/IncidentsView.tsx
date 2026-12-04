@@ -123,23 +123,24 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <div style={{
             display: 'inline-flex',
-            background: 'var(--color-paper-card)',
+            background: 'var(--color-paper-dark)',
             border: '1px solid var(--color-border)',
             borderRadius: 'var(--radius-sm)',
-            padding: 2,
-            boxShadow: 'var(--shadow-tactile)'
+            padding: 3,
+            gap: 3
           }}>
             <button
               type="button"
               onClick={() => setViewMode('list')}
               style={{
-                padding: '6px 10px',
+                padding: '5px 12px',
                 fontSize: '0.78rem',
-                fontWeight: 800,
-                border: 'none',
-                borderRadius: 'calc(var(--radius-sm) - 2px)',
-                background: viewMode === 'list' ? 'var(--color-yellow)' : 'transparent',
-                color: 'var(--color-ink)',
+                fontWeight: 700,
+                border: viewMode === 'list' ? '1px solid var(--color-border)' : '1px solid transparent',
+                borderRadius: 'var(--radius-sm)',
+                background: viewMode === 'list' ? 'var(--color-paper-card)' : 'transparent',
+                color: viewMode === 'list' ? 'var(--color-ink)' : 'var(--color-ink-muted)',
+                boxShadow: viewMode === 'list' ? 'var(--shadow-tactile)' : 'none',
                 cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -153,13 +154,14 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
               type="button"
               onClick={() => setViewMode('radar')}
               style={{
-                padding: '6px 10px',
+                padding: '5px 12px',
                 fontSize: '0.78rem',
-                fontWeight: 800,
-                border: 'none',
-                borderRadius: 'calc(var(--radius-sm) - 2px)',
-                background: viewMode === 'radar' ? 'var(--color-coral)' : 'transparent',
-                color: viewMode === 'radar' ? '#FFFFFF' : 'var(--color-ink)',
+                fontWeight: 700,
+                border: viewMode === 'radar' ? '1px solid var(--color-border)' : '1px solid transparent',
+                borderRadius: 'var(--radius-sm)',
+                background: viewMode === 'radar' ? 'var(--color-paper-card)' : 'transparent',
+                color: viewMode === 'radar' ? 'var(--color-ink)' : 'var(--color-ink-muted)',
+                boxShadow: viewMode === 'radar' ? 'var(--shadow-tactile)' : 'none',
                 cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',

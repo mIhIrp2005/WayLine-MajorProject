@@ -1,10 +1,12 @@
 // WAYLINE Service Worker - v1.0.0
-const CACHE_NAME = 'wayline-cache-v1';
+const CACHE_NAME = 'wayline-cache-v2';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
   '/manifest.json',
-  '/icon.svg'
+  '/icon.svg',
+  '/icon-192.png',
+  '/icon-512.png'
 ];
 
 self.addEventListener('install', (event) => {

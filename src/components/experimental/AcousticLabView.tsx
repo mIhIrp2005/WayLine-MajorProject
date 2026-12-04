@@ -316,7 +316,7 @@ export const AcousticLabView: React.FC<AcousticLabViewProps> = ({ localNodeName 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: '0.85rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px dashed var(--color-border)', paddingBottom: 6 }}>
               <span>Secure Context (HTTPS / localhost):</span>
-              <strong>{isSecureContext ? '✓ Enabled' : '⚠ Insecure (Chrome blocks mic)'}</strong>
+              <strong>{isSecureContext ? 'Enabled' : 'Insecure (Chrome blocks mic)'}</strong>
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px dashed var(--color-border)', paddingBottom: 6 }}>

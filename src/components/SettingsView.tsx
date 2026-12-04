@@ -193,7 +193,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   width: '100%',
                   padding: '10px 12px',
                   borderRadius: 'var(--radius-md)',
-                  border: '2px solid var(--color-ink)',
+                  border: '1px solid var(--color-border)',
                   background: 'var(--color-paper)',
                   fontSize: '0.95rem',
                   fontWeight: 700

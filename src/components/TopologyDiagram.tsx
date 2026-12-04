@@ -210,38 +210,38 @@ export const TopologyDiagram: React.FC<TopologyDiagramProps> = ({
         </div>
 
         {/* Mode Switcher */}
-        <div style={{ display: 'inline-flex', gap: 6, background: 'var(--color-paper-dark)', padding: 3, borderRadius: 'var(--radius-sm)', border: '1.5px solid var(--color-ink)' }}>
+        <div style={{ display: 'inline-flex', gap: 4, background: 'var(--color-paper-dark)', padding: 3, borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}>
           <button 
             type="button"
-            className="btn-tactile"
+            className="btn-tactile btn-sm"
             style={{ 
               padding: '4px 10px', 
-              fontSize: '0.72rem', 
-              fontWeight: 800,
-              background: mode === 'CHAIN' ? '#EA644B' : 'transparent',
-              color: mode === 'CHAIN' ? '#FFF' : 'var(--color-ink)',
-              border: mode === 'CHAIN' ? '1px solid var(--color-card-border)' : 'none',
+              fontSize: '0.74rem', 
+              fontWeight: 700,
+              background: mode === 'CHAIN' ? 'var(--color-paper-card)' : 'transparent',
+              color: mode === 'CHAIN' ? 'var(--color-ink)' : 'var(--color-ink-muted)',
+              border: mode === 'CHAIN' ? '1px solid var(--color-border)' : '1px solid transparent',
               boxShadow: mode === 'CHAIN' ? 'var(--shadow-tactile)' : 'none'
             }}
             onClick={() => setMode('CHAIN')}
           >
-            ⛓️ Hotspot Chain
+            Hotspot Chain
           </button>
           <button 
             type="button"
-            className="btn-tactile"
+            className="btn-tactile btn-sm"
             style={{ 
               padding: '4px 10px', 
-              fontSize: '0.72rem', 
-              fontWeight: 800,
-              background: mode === 'STAR' ? '#EA644B' : 'transparent',
-              color: mode === 'STAR' ? '#FFF' : 'var(--color-ink)',
-              border: mode === 'STAR' ? '1px solid var(--color-card-border)' : 'none',
+              fontSize: '0.74rem', 
+              fontWeight: 700,
+              background: mode === 'STAR' ? 'var(--color-paper-card)' : 'transparent',
+              color: mode === 'STAR' ? 'var(--color-ink)' : 'var(--color-ink-muted)',
+              border: mode === 'STAR' ? '1px solid var(--color-border)' : '1px solid transparent',
               boxShadow: mode === 'STAR' ? 'var(--shadow-tactile)' : 'none'
             }}
             onClick={() => setMode('STAR')}
           >
-            🌟 Star / LAN
+            Star / LAN
           </button>
         </div>
       </div>
@@ -249,7 +249,7 @@ export const TopologyDiagram: React.FC<TopologyDiagramProps> = ({
       {/* SVG Canvas Container */}
       <div style={{ 
         background: 'var(--color-paper)', 
-        border: '2px solid var(--color-card-border)', 
+        border: '1px solid var(--color-border)', 
         borderRadius: 'var(--radius-md)', 
         overflowX: 'auto',
         overflowY: 'hidden',
@@ -331,9 +331,9 @@ export const TopologyDiagram: React.FC<TopologyDiagramProps> = ({
                     fill="none" 
                   />
                   <g transform={`translate(${(startX + targetX) / 2}, 30)`}>
-                    <rect x="-54" y="-9" width="108" height="18" rx="4" fill="var(--color-green-tint)" stroke="var(--color-green)" strokeWidth="1.5" />
-                    <text x="0" y="3" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="var(--color-ink)">
-                      ⚡ Direct WebRTC P2P
+                    <rect x="-54" y="-9" width="108" height="18" rx="4" fill="var(--color-green-tint)" stroke="var(--color-green)" strokeWidth="1" />
+                    <text x="0" y="3" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="var(--color-ink)">
+                      Direct WebRTC P2P
                     </text>
                   </g>
                 </g>
@@ -346,9 +346,10 @@ export const TopologyDiagram: React.FC<TopologyDiagramProps> = ({
               const y = chainCenterY - nodeHeight / 2;
               const isSelected = selectedNodeId === node.id;
 
-              let iconEmoji = '📱';
-              if (node.isAnchor) iconEmoji = '💻';
-              if (node.transport === 'DIRECT') iconEmoji = '⚡';
+              let iconLabel = 'NODE';
+              if (node.isLocal) iconLabel = 'YOU';
+              else if (node.isAnchor) iconLabel = 'HOST';
+              else if (node.transport === 'DIRECT') iconLabel = 'P2P';
 
               let badgeBg = 'var(--color-paper-card)';
               if (node.isLocal) badgeBg = 'var(--color-coral)';
@@ -363,8 +364,6 @@ export const TopologyDiagram: React.FC<TopologyDiagramProps> = ({
                   style={{ cursor: 'pointer' }}
                   onClick={() => setSelectedNodeId(node.id)}
                 >
-                  {/* Tactile Shadow */}
-                  <rect x="2.5" y="2.5" width={nodeWidth} height={nodeHeight} rx="8" fill="rgba(0, 0, 0, 0.4)" />
                   {/* Card Body */}
                   <rect 
                     x="0" 
@@ -373,13 +372,13 @@ export const TopologyDiagram: React.FC<TopologyDiagramProps> = ({
                     height={nodeHeight} 
                     rx="8" 
                     fill={isSelected ? 'var(--color-coral-tint)' : 'var(--color-paper-card)'} 
-                    stroke={isSelected ? 'var(--color-coral)' : 'var(--color-card-border)'} 
-                    strokeWidth={isSelected ? '2.5' : '1.5'} 
+                    stroke={isSelected ? 'var(--color-coral)' : 'var(--color-border)'} 
+                    strokeWidth={isSelected ? '2' : '1'} 
                   />
                   {/* Icon Circle */}
-                  <rect x="9" y="11" width="32" height="32" rx="6" fill={badgeBg} stroke="var(--color-card-border)" strokeWidth="1.5" />
-                  <text x="25" y="31" textAnchor="middle" fontSize={node.isLocal ? '11' : '14'} fontWeight="900" fill={node.isLocal ? '#FFF' : 'var(--color-ink)'}>
-                    {node.isLocal ? 'YOU' : iconEmoji}
+                  <rect x="9" y="11" width="32" height="32" rx="6" fill={badgeBg} stroke="var(--color-border)" strokeWidth="1" />
+                  <text x="25" y="31" textAnchor="middle" fontSize="9" fontWeight="800" fill={node.isLocal ? '#FFF' : 'var(--color-ink)'}>
+                    {iconLabel}
                   </text>
                   {/* Node Name */}
                   <text x="48" y="24" fontSize="11" fontWeight="800" fill="var(--color-ink)" fontFamily="var(--font-sans)">
@@ -422,10 +421,9 @@ export const TopologyDiagram: React.FC<TopologyDiagramProps> = ({
             <rect width={starWidth} height={starHeight} fill="url(#chainGrid)" />
             {/* Center Anchor */}
             <g transform={`translate(${starWidth / 2 - nodeWidth / 2}, ${starCenterY - nodeHeight / 2})`}>
-              <rect x="2.5" y="2.5" width={nodeWidth} height={nodeHeight} rx="8" fill="rgba(0, 0, 0, 0.4)" />
-              <rect x="0" y="0" width={nodeWidth} height={nodeHeight} rx="8" fill="var(--color-paper-card)" stroke="var(--color-card-border)" strokeWidth="1.5" />
-              <rect x="10" y="11" width="32" height="32" rx="6" fill="var(--color-yellow)" stroke="var(--color-card-border)" strokeWidth="1.5" />
-              <text x="26" y="31" textAnchor="middle" fontSize="14">⚓</text>
+              <rect x="0" y="0" width={nodeWidth} height={nodeHeight} rx="8" fill="var(--color-paper-card)" stroke="var(--color-border)" strokeWidth="1" />
+              <rect x="10" y="11" width="32" height="32" rx="6" fill="var(--color-yellow)" stroke="var(--color-border)" strokeWidth="1" />
+              <text x="26" y="30" textAnchor="middle" fontSize="8" fontWeight="800" fill="var(--color-ink)">HOST</text>
               <text x="50" y="24" fontSize="11" fontWeight="800" fill="var(--color-ink)">Main Machine Host</text>
               <text x="50" y="39" fontSize="8.5" fontWeight="600" fill="var(--color-ink-muted)" fontFamily="var(--font-mono)">
                 {transportState.listeningAddress}
@@ -467,11 +465,10 @@ export const TopologyDiagram: React.FC<TopologyDiagramProps> = ({
                       strokeDasharray="4 4" 
                     />
                     <g transform={`translate(${px}, ${py})`} onClick={() => setSelectedNodeId(peer.id)} style={{ cursor: 'pointer' }}>
-                      <rect x="2.5" y="2.5" width={nodeWidth} height={nodeHeight} rx="8" fill="rgba(0, 0, 0, 0.4)" />
-                      <rect x="0" y="0" width={nodeWidth} height={nodeHeight} rx="8" fill="var(--color-paper-card)" stroke="var(--color-card-border)" strokeWidth="1.5" />
-                      <rect x="10" y="11" width="32" height="32" rx="6" fill={isLocal ? 'var(--color-coral)' : 'var(--color-blue)'} stroke="var(--color-card-border)" strokeWidth="1.5" />
-                      <text x="26" y="31" textAnchor="middle" fontSize={isLocal ? '11' : '14'} fontWeight="900" fill={isLocal ? '#FFF' : 'var(--color-ink)'}>
-                        {isLocal ? 'YOU' : '📱'}
+                      <rect x="0" y="0" width={nodeWidth} height={nodeHeight} rx="8" fill="var(--color-paper-card)" stroke="var(--color-border)" strokeWidth="1" />
+                      <rect x="10" y="11" width="32" height="32" rx="6" fill={isLocal ? 'var(--color-coral)' : 'var(--color-blue)'} stroke="var(--color-border)" strokeWidth="1" />
+                      <text x="26" y="30" textAnchor="middle" fontSize="8" fontWeight="800" fill={isLocal ? '#FFF' : '#FFF'}>
+                        {isLocal ? 'YOU' : 'PEER'}
                       </text>
                       <text x="50" y="24" fontSize="11" fontWeight="800" fill="var(--color-ink)">
                         {peer.name.length > 13 ? peer.name.slice(0, 12) + '…' : peer.name}

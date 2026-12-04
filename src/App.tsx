@@ -10,7 +10,7 @@ import { AcousticLabView } from './components/experimental/AcousticLabView';
 import { VoiceRoomsView } from './components/voice/VoiceRoomsView';
 import { CallModal } from './components/voice/CallModal';
 import { FloatingCallBar } from './components/voice/FloatingCallBar';
-import { Download, X } from 'lucide-react';
+import { Download, X, ShieldCheck, Share, MoreVertical } from 'lucide-react';
 import { 
   LocalIdentity, 
   TransportState, 
@@ -32,7 +32,14 @@ export const App: React.FC = () => {
   const [isOfflineReady, setIsOfflineReady] = useState(false);
   const [isSosOpen, setIsSosOpen] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
-  const [showInstallBanner, setShowInstallBanner] = useState(false);
+  const [showInstallBanner, setShowInstallBanner] = useState<boolean>(() => {
+    try {
+      return !sessionStorage.getItem('wayline_install_dismissed');
+    } catch {
+      return true;
+    }
+  });
+  const [showInstallModal, setShowInstallModal] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
       return (localStorage.getItem('wayline_theme') as 'light' | 'dark') || 'light';
@@ -75,7 +82,7 @@ export const App: React.FC = () => {
     (window.navigator as any).standalone === true
   );
 
-  // Listen for native PWA installation prompt
+  // Listen for native PWA installation prompt and completion
   useEffect(() => {
     const handleBeforeInstall = (e: Event) => {
       e.preventDefault();
@@ -85,8 +92,18 @@ export const App: React.FC = () => {
       }
     };
 
+    const handleAppInstalled = () => {
+      setShowInstallBanner(false);
+      setShowInstallModal(false);
+      setDeferredPrompt(null);
+    };
+
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
-    return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
   }, []);
 
   const handleInstallClick = async () => {
@@ -97,7 +114,9 @@ export const App: React.FC = () => {
         setShowInstallBanner(false);
       }
       setDeferredPrompt(null);
+      return;
     }
+    setShowInstallModal(true);
   };
 
   // Load persistent local data
@@ -311,6 +330,72 @@ export const App: React.FC = () => {
 
       {/* Persistent Active Call / Voice Room Floating Bar */}
       <FloatingCallBar />
+
+      {/* Fallback Cross-Platform PWA Install Guide Modal */}
+      {showInstallModal && !isStandalone && (
+        <div className="modal-overlay" onClick={() => setShowInstallModal(false)}>
+          <div className="modal-dialog" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <h3 style={{ fontSize: '1.05rem', fontWeight: 900, margin: 0 }}>Install WAYLINE App</h3>
+              <button
+                type="button"
+                onClick={() => setShowInstallModal(false)}
+                aria-label="Close install guide"
+                style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4, color: 'var(--color-ink)' }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent) ? (
+              <div style={{ fontSize: '0.84rem', lineHeight: 1.5, color: 'var(--color-ink-muted)' }}>
+                <p style={{ marginBottom: 10 }}>iOS Safari requires manual Home Screen installation:</p>
+                <div style={{ background: 'var(--color-paper)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', padding: 12, color: 'var(--color-ink)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                    <Share size={15} color="var(--color-blue)" />
+                    <span>1. Tap the <strong>Share</strong> button in Safari toolbar</span>
+                  </div>
+                  <div>2. Scroll down and tap <strong>Add to Home Screen</strong></div>
+                </div>
+              </div>
+            ) : (
+              <div style={{ fontSize: '0.84rem', lineHeight: 1.5, color: 'var(--color-ink-muted)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ background: 'var(--color-paper)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', padding: 12, color: 'var(--color-ink)' }}>
+                  <div style={{ fontWeight: 700, marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <MoreVertical size={15} color="var(--color-blue)" />
+                    <span>Quick Shortcut Install (Any Browser)</span>
+                  </div>
+                  <div>Open your browser menu (<strong>⋮</strong>) and tap <strong>Add to home screen</strong> or <strong>Install app</strong>.</div>
+                </div>
+
+                {transportState.hasHttps && transportState.httpsListeningAddress && !window.isSecureContext && (
+                  <div style={{ background: 'var(--color-blue-tint)', border: '1px solid var(--color-blue-border)', borderRadius: 'var(--radius-sm)', padding: 12, color: 'var(--color-ink)' }}>
+                    <div style={{ fontWeight: 700, marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <ShieldCheck size={15} color="var(--color-blue)" />
+                      <span>Full Offline PWA & Voice (HTTPS)</span>
+                    </div>
+                    <p style={{ fontSize: '0.78rem', color: 'var(--color-ink-muted)', marginBottom: 8 }}>
+                      Local HTTP links block automatic 1-tap PWA installation. Install the local trust cert once, then open HTTPS:
+                    </p>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <a href="/wayline-ca.crt" download="wayline-ca.crt" className="btn-tactile btn-sm" style={{ textDecoration: 'none' }}>
+                        1. Trust Cert
+                      </a>
+                      <a
+                        href={`https://${transportState.httpsListeningAddress}`}
+                        className="btn-tactile btn-sm"
+                        style={{ background: 'var(--color-blue)', color: '#FFFFFF', borderColor: 'var(--color-blue)', textDecoration: 'none' }}
+                      >
+                        2. Open HTTPS
+                      </a>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

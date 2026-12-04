@@ -3,6 +3,8 @@ import assert from 'node:assert';
 import { 
   extractDomain, 
   isCaptiveProbeDomain, 
+  isCaptiveProbeRequest,
+  buildCaptivePortalPage,
   buildDnsResponse, 
   HostRedirectLayer,
   CAPTIVE_PROBE_DOMAINS 
@@ -134,5 +136,18 @@ assert.strictEqual(
   false,
   'In Internet Fallback Mode, external web domains are passed to upstream DNS'
 );
+
+// 6. Test Captive Probe Request & Gateway HTML
+console.log('Testing Captive Probe detection & gateway HTML...');
+assert.strictEqual(isCaptiveProbeRequest('/generate_204', ''), true);
+assert.strictEqual(isCaptiveProbeRequest('/hotspot-detect.html', ''), true);
+assert.strictEqual(isCaptiveProbeRequest('/portal', ''), true);
+assert.strictEqual(isCaptiveProbeRequest('/', 'CaptiveNetworkSupport-400 wispr'), true);
+assert.strictEqual(isCaptiveProbeRequest('/', 'Mozilla/5.0 Chrome/120.0'), false);
+
+const portalHtml = buildCaptivePortalPage('http://192.168.137.1:8765/', 'https://192.168.137.1:8767/');
+assert.ok(portalHtml.includes('intent://192.168.137.1:8765/#Intent;scheme=http;package=com.android.chrome;end'), 'Must include Android Chrome intent breakout');
+assert.ok(portalHtml.includes('wayline-ca.crt'), 'Must include trust cert download when HTTPS is active');
+assert.ok(!/Success/i.test(portalHtml), 'Must NOT include the word Success so iOS CNA keeps portal popup open');
 
 console.log('✓ All Host-Level Captive Portal & Redirection tests PASSED successfully!\n');

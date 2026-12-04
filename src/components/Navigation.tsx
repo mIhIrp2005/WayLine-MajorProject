@@ -52,13 +52,13 @@ export const Navigation: React.FC<NavigationProps> = ({
             width: 30, 
             height: 30, 
             borderRadius: 6, 
-            background: 'var(--color-coral)', 
+            background: 'var(--color-ink)', 
             border: '1px solid var(--color-border)', 
             display: 'flex', 
             alignItems: 'center', 
             justifyContent: 'center'
           }}>
-            <Radio size={16} color="#FFFFFF" />
+            <Radio size={16} color="var(--color-paper)" />
           </div>
           <div>
             <div style={{ fontSize: '0.92rem', fontWeight: 900, letterSpacing: '0.04em', lineHeight: 1.1 }}>WAYLINE</div>
@@ -87,13 +87,13 @@ export const Navigation: React.FC<NavigationProps> = ({
               width: 36, 
               height: 36, 
               borderRadius: 8, 
-              background: 'var(--color-coral)', 
+              background: 'var(--color-ink)', 
               border: '1px solid var(--color-border)', 
               display: 'flex', 
               alignItems: 'center', 
               justifyContent: 'center'
             }}>
-              <Radio size={20} color="#FFFFFF" />
+              <Radio size={20} color="var(--color-paper)" />
             </div>
             <div>
               <div className="brand-title">WAYLINE</div>
@@ -268,7 +268,7 @@ export const Navigation: React.FC<NavigationProps> = ({
               padding: '14px', 
               boxShadow: 'var(--shadow-tactile-lg)', 
               gap: 8,
-              border: '2px solid var(--color-ink)'
+              border: '1px solid var(--color-border)'
             }}
             onClick={(e) => e.stopPropagation()}
           >
