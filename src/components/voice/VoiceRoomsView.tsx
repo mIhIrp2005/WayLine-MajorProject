@@ -20,6 +20,10 @@ export const VoiceRoomsView: React.FC = () => {
   const [activeRoomInfo, setActiveRoomInfo] = useState<VoiceRoomInfo | null>(
     voiceManager.activeRoom ? voiceManager.activeRoom.getRoomInfo() : null
   );
+  const [isTestingMic, setIsTestingMic] = useState(voiceManager.isTestingMic);
+  const [micLevel, setMicLevel] = useState(voiceManager.diagnostics.inputAudioLevel);
+  const [sampleRate, setSampleRate] = useState<number | undefined>(voiceManager.diagnostics.audioSampleRate);
+  const [micError, setMicError] = useState<string | null>(null);
   const [newRoomTitle, setNewRoomTitle] = useState('');
   const [isCreating, setIsCreating] = useState(false);
 
@@ -31,12 +35,31 @@ export const VoiceRoomsView: React.FC = () => {
     const unsub = voiceManager.subscribe(() => {
       setRoomsList([...voiceManager.roomsList]);
       setActiveRoomInfo(voiceManager.activeRoom ? voiceManager.activeRoom.getRoomInfo() : null);
+      setIsTestingMic(voiceManager.isTestingMic);
+      setMicLevel(voiceManager.diagnostics.inputAudioLevel);
+      setSampleRate(voiceManager.diagnostics.audioSampleRate);
     });
 
     voiceManager.refreshRoomsList();
 
-    return () => unsub();
+    return () => {
+      unsub();
+      voiceManager.stopMicTest();
+    };
   }, []);
+
+  const handleToggleMicTest = async () => {
+    setMicError(null);
+    if (isTestingMic) {
+      voiceManager.stopMicTest();
+    } else {
+      try {
+        await voiceManager.startMicTest();
+      } catch (err: any) {
+        setMicError(err.message || 'Microphone access failed');
+      }
+    }
+  };
 
   const handleCreateRoom = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -117,6 +140,36 @@ export const VoiceRoomsView: React.FC = () => {
               })()}
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Live Mic Sampling Check */}
+      {secContext && !isInsideActiveRoom && (
+        <div className="bento-card" style={{ marginBottom: 16, padding: '10px 14px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 160 }}>
+              <Mic size={16} color={isTestingMic ? 'var(--color-green)' : 'var(--color-ink-muted)'} />
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: '0.8rem', fontWeight: 700 }}>
+                  Mic Sampling {sampleRate ? `(${Math.round(sampleRate / 1000)} kHz)` : ''}
+                </div>
+                <div style={{ height: 5, background: 'var(--color-paper-dark)', borderRadius: 99, overflow: 'hidden', marginTop: 4 }}>
+                  <div style={{
+                    height: '100%',
+                    width: `${Math.round(micLevel * 100)}%`,
+                    background: micLevel > 0.7 ? 'var(--color-coral)' : 'var(--color-green)',
+                    transition: 'width 60ms linear'
+                  }} />
+                </div>
+              </div>
+            </div>
+            <button type="button" className="btn-tactile btn-sm" onClick={handleToggleMicTest}>
+              {isTestingMic ? 'Stop Test' : 'Test Mic'}
+            </button>
+          </div>
+          {micError && (
+            <div style={{ marginTop: 6, fontSize: '0.75rem', color: 'var(--color-coral)' }}>{micError}</div>
+          )}
         </div>
       )}
 

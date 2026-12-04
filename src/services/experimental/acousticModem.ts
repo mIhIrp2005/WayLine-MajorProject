@@ -31,16 +31,17 @@ export type ModemState = 'IDLE' | 'TRANSMITTING' | 'LISTENING' | 'RECEIVING_FRAM
 
 export class AcousticModem {
   // Configurable Modulation Frequencies (Audible band chosen for ordinary phone transducers)
-  public markFreq = 2000;    // Bit 1 (Hz)
-  public spaceFreq = 1500;   // Bit 0 (Hz)
+  public markFreq = 2000;      // Bit 1 (Hz)
+  public spaceFreq = 1500;     // Bit 0 (Hz)
   public syncPilotFreq = 1750; // Pilot / Carrier detection (Hz)
-  public sfdFreq = 2300;     // Start Frame Delimiter (Hz)
-  public efdFreq = 2500;     // End Frame Delimiter (Hz)
+  public sfdFreq = 2300;       // Start Frame Delimiter (Hz)
+  public efdFreq = 2600;       // End Frame Delimiter (Hz)
   public symbolDurationMs = 45; // 45ms per bit symbol (~22.2 baud)
 
   public state: ModemState = 'IDLE';
   public isListening = false;
   public autoAck = true;
+  public loopbackEnabled = false; // Allow decoding own transmissions for 1-device speaker-to-mic self-test
 
   public diagnostics: ModemDiagnostics = {
     txPackets: 0,
@@ -56,15 +57,18 @@ export class AcousticModem {
 
   private audioCtx: AudioContext | null = null;
   private mediaStream: MediaStream | null = null;
+  private mediaSource: MediaStreamAudioSourceNode | null = null;
   private analyser: AnalyserNode | null = null;
   private pollTimer: any = null;
 
-  // Receiver state machine
+  // Receiver state machine (symbol-clock locked after SFD falling edge)
   private rxBuffer: number[] = [];
-  private rxState: 'SEARCHING_PREAMBLE' | 'SYNC_LOCKED' | 'READING_BITS' = 'SEARCHING_PREAMBLE';
-  private preambleStreak = 0;
-  private lastDetectedBit: number | null = null;
-  private consecutiveSameBit = 0;
+  private rxState: 'SEARCHING_PREAMBLE' | 'SFD_ACTIVE' | 'READING_BITS' = 'SEARCHING_PREAMBLE';
+  private bitClockStartMs = 0;
+  private nextBitIndex = 0;
+  private expectedTotalBits: number | null = null;
+  private sfdDetectedAtMs = 0;
+  private rxMutedUntilMs = 0;
 
   // Acknowledgment wait registry
   private pendingAckPacketId: number | null = null;
@@ -74,6 +78,7 @@ export class AcousticModem {
   // Event Listeners
   private onFrameCallbacks: Set<(frame: AcousticFrame, rawText: string) => void> = new Set();
   private onAckCallbacks: Set<(packetId: number, latencyMs: number) => void> = new Set();
+  private onAckTimeoutCallbacks: Set<(packetId: number) => void> = new Set();
   private onBeaconCallbacks: Set<(senderId: number) => void> = new Set();
   private onDiagnosticCallbacks: Set<() => void> = new Set();
   private onErrorCallbacks: Set<(msg: string) => void> = new Set();
@@ -89,6 +94,11 @@ export class AcousticModem {
   public onAck(cb: (packetId: number, latencyMs: number) => void): () => void {
     this.onAckCallbacks.add(cb);
     return () => this.onAckCallbacks.delete(cb);
+  }
+
+  public onAckTimeout(cb: (packetId: number) => void): () => void {
+    this.onAckTimeoutCallbacks.add(cb);
+    return () => this.onAckTimeoutCallbacks.delete(cb);
   }
 
   public onBeacon(cb: (senderId: number) => void): () => void {
@@ -215,14 +225,41 @@ export class AcousticModem {
     };
   }
 
+  /**
+   * Hann-windowed Goertzel tone power detector (returns normalized power in dB).
+   * Immune to FFT bin quantization across 44.1kHz / 48kHz hardware and avoids symbol smear.
+   */
+  public static goertzelDb(samples: Float32Array, sampleRate: number, targetFreq: number): number {
+    const n = samples.length;
+    if (n < 16) return -100;
+
+    const omega = (2 * Math.PI * targetFreq) / sampleRate;
+    const coeff = 2 * Math.cos(omega);
+    let q0 = 0;
+    let q1 = 0;
+    let q2 = 0;
+    const denom = n - 1 || 1;
+
+    for (let i = 0; i < n; i++) {
+      const win = 0.5 * (1 - Math.cos((2 * Math.PI * i) / denom));
+      q0 = coeff * q1 - q2 + samples[i] * win;
+      q2 = q1;
+      q1 = q0;
+    }
+
+    const power = q1 * q1 + q2 * q2 - q1 * q2 * coeff;
+    const normalized = Math.max(1e-12, power / (n * n * 0.25));
+    return 10 * Math.log10(normalized);
+  }
+
   // --- AudioContext Initialization ---
-  private getOrCreateAudioContext(): AudioContext {
+  private async getOrCreateAudioContext(): Promise<AudioContext> {
     if (!this.audioCtx || this.audioCtx.state === 'closed') {
       const AudioCtxClass = window.AudioContext || (window as any).webkitAudioContext;
       this.audioCtx = new AudioCtxClass();
     }
     if (this.audioCtx.state === 'suspended') {
-      this.audioCtx.resume();
+      await this.audioCtx.resume();
     }
     return this.audioCtx;
   }
@@ -236,7 +273,7 @@ export class AcousticModem {
     const pId = packetId || Math.floor(100000 + Math.random() * 899999);
     const frameBytes = this.encodeFrame(frameType, pId, payloadText);
 
-    // Convert bytes to bit array
+    // Convert bytes to bit array (MSB first)
     const bits: number[] = [];
     for (let i = 0; i < frameBytes.length; i++) {
       for (let b = 7; b >= 0; b--) {
@@ -244,30 +281,29 @@ export class AcousticModem {
       }
     }
 
-    const ctx = this.getOrCreateAudioContext();
+    const ctx = await this.getOrCreateAudioContext();
     this.state = 'TRANSMITTING';
     this.txStartTime = Date.now();
+    this.notifyDiagnostics();
 
     // Sequence:
-    // 1. Pilot tone (150ms at 1750 Hz)
-    // 2. Alternating sync preamble (4 symbols: 1, 0, 1, 0)
-    // 3. Start Frame Delimiter (100ms at 2300 Hz)
-    // 4. Data Bits (symbolDurationMs per bit: 1 -> 2000 Hz, 0 -> 1500 Hz)
-    // 5. End Frame Delimiter (80ms at 2500 Hz)
-
-    const now = ctx.currentTime + 0.05;
+    // 1. Pilot tone (140ms at 1750 Hz)
+    // 2. Start Frame Delimiter (2x symbol duration, min 90ms at 2300 Hz)
+    // 3. Data Bits (symbolDurationMs per bit: 1 -> 2000 Hz, 0 -> 1500 Hz)
+    // 4. End Frame Delimiter (90ms at 2600 Hz)
+    const now = ctx.currentTime + 0.04;
     let scheduledTime = now;
 
-    // Helper to schedule smooth tone
     const scheduleTone = (freq: number, durationSec: number) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
 
+      osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, scheduledTime);
-      gain.gain.setValueAtTime(0.001, scheduledTime);
-      // Gentle attack and decay to prevent speaker pop
-      gain.gain.linearRampToValueAtTime(0.35, scheduledTime + 0.005);
-      gain.gain.linearRampToValueAtTime(0.001, scheduledTime + durationSec - 0.002);
+      gain.gain.setValueAtTime(0.0001, scheduledTime);
+      gain.gain.linearRampToValueAtTime(0.45, scheduledTime + 0.004);
+      gain.gain.setValueAtTime(0.45, Math.max(scheduledTime + 0.004, scheduledTime + durationSec - 0.004));
+      gain.gain.linearRampToValueAtTime(0.0001, scheduledTime + durationSec);
 
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -277,29 +313,25 @@ export class AcousticModem {
       scheduledTime += durationSec;
     };
 
-    // 1. Pilot
-    scheduleTone(this.syncPilotFreq, 0.15);
-
-    // 2. Alternating sync preamble
     const symSec = this.symbolDurationMs / 1000;
-    scheduleTone(this.markFreq, symSec);
-    scheduleTone(this.spaceFreq, symSec);
-    scheduleTone(this.markFreq, symSec);
-    scheduleTone(this.spaceFreq, symSec);
+    const sfdSec = Math.max(0.09, symSec * 2);
 
-    // 3. SFD
-    scheduleTone(this.sfdFreq, 0.09);
-
-    // 4. Data bits
+    // 1. Pilot
+    scheduleTone(this.syncPilotFreq, 0.14);
+    // 2. SFD (falling edge marks exact start of bit 0)
+    scheduleTone(this.sfdFreq, sfdSec);
+    // 3. Data bits
     for (const bit of bits) {
-      const freq = bit === 1 ? this.markFreq : this.spaceFreq;
-      scheduleTone(freq, symSec);
+      scheduleTone(bit === 1 ? this.markFreq : this.spaceFreq, symSec);
     }
-
-    // 5. EFD
-    scheduleTone(this.efdFreq, 0.08);
+    // 4. EFD
+    scheduleTone(this.efdFreq, 0.09);
 
     const totalDurationMs = Math.round((scheduledTime - now) * 1000);
+    if (!this.loopbackEnabled) {
+      this.rxMutedUntilMs = Date.now() + totalDurationMs + 90;
+    }
+
     this.diagnostics.txPackets++;
     this.notifyDiagnostics();
 
@@ -309,18 +341,22 @@ export class AcousticModem {
     if (frameType === 'DATA') {
       this.state = 'WAITING_ACK';
       this.pendingAckPacketId = pId;
-      // Set timeout for ACK receipt
+      // Scale ACK wait dynamically: 17-byte ACK frame tx time + 4500ms margin
+      const ackWaitMs = Math.max(8500, Math.round(17 * 8 * this.symbolDurationMs + 5000));
       clearTimeout(this.ackTimer);
       this.ackTimer = setTimeout(() => {
         if (this.pendingAckPacketId === pId) {
           this.diagnostics.ackFailureCount++;
           this.pendingAckPacketId = null;
           this.state = this.isListening ? 'LISTENING' : 'IDLE';
+          this.onAckTimeoutCallbacks.forEach(cb => cb(pId));
           this.notifyDiagnostics();
         }
-      }, 4500);
+      }, ackWaitMs);
+      this.notifyDiagnostics();
     } else {
       this.state = this.isListening ? 'LISTENING' : 'IDLE';
+      this.notifyDiagnostics();
     }
 
     return pId;
@@ -328,44 +364,50 @@ export class AcousticModem {
 
   // --- Transmit Acoustic ACK ---
   public async transmitAck(targetPacketId: number): Promise<void> {
-    await this.transmitPacket(`ACK:${targetPacketId}`, 'ACK', targetPacketId);
+    await this.transmitPacket('', 'ACK', targetPacketId);
   }
 
   // --- Transmit Discovery Beacon ---
   public async transmitBeacon(): Promise<void> {
-    await this.transmitPacket(`BEACON:${this.localNodeIdNum}`, 'BEACON');
+    await this.transmitPacket(`B:${this.localNodeIdNum}`, 'BEACON');
   }
 
-  // --- Receiver: Real-Time Microphone Capture & Tone Discriminator ---
+  // --- Receiver: Real-Time Microphone Capture & Goertzel Tone Discriminator ---
   public async startListening(): Promise<boolean> {
     if (this.isListening) return true;
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: false,
-          noiseSuppression: false,
-          autoGainControl: false
-        }
-      });
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            sampleRate: { ideal: 48000 },
+            channelCount: { ideal: 1 },
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false
+          }
+        });
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
 
       this.mediaStream = stream;
-      const ctx = this.getOrCreateAudioContext();
-      const source = ctx.createMediaStreamSource(stream);
+      const ctx = await this.getOrCreateAudioContext();
+      this.mediaSource = ctx.createMediaStreamSource(stream);
 
       const analyser = ctx.createAnalyser();
-      analyser.fftSize = 2048; // High bin resolution (~21.5 Hz per bin at 44.1kHz)
-      analyser.smoothingTimeConstant = 0.2;
-      source.connect(analyser);
+      analyser.fftSize = 1024; // ~21ms window at 48kHz: clean center-of-symbol sampling
+      analyser.smoothingTimeConstant = 0;
+      this.mediaSource.connect(analyser);
 
       this.analyser = analyser;
       this.isListening = true;
       this.state = 'LISTENING';
-      this.rxBuffer = [];
-      this.rxState = 'SEARCHING_PREAMBLE';
+      this.resetRxState();
 
-      // Start continuous sampling loop
       this.startReceiverLoop();
+      this.notifyDiagnostics();
       return true;
     } catch (err: any) {
       this.onErrorCallbacks.forEach(cb => cb(`Microphone error: ${err.message}`));
@@ -379,6 +421,12 @@ export class AcousticModem {
     clearInterval(this.pollTimer);
     this.pollTimer = null;
 
+    if (this.mediaSource) {
+      try { this.mediaSource.disconnect(); } catch {}
+      this.mediaSource = null;
+    }
+    this.analyser = null;
+
     if (this.mediaStream) {
       this.mediaStream.getTracks().forEach(t => t.stop());
       this.mediaStream = null;
@@ -387,11 +435,14 @@ export class AcousticModem {
     if (this.audioCtx && this.audioCtx.state === 'running') {
       try { this.audioCtx.suspend(); } catch {}
     }
+    this.notifyDiagnostics();
   }
 
-  // Frequency-to-FFT bin index
-  private freqToBin(freq: number, sampleRate: number, fftSize: number): number {
-    return Math.round((freq * fftSize) / sampleRate);
+  private resetRxState() {
+    this.rxState = 'SEARCHING_PREAMBLE';
+    this.rxBuffer = [];
+    this.nextBitIndex = 0;
+    this.expectedTotalBits = null;
   }
 
   private startReceiverLoop() {
@@ -399,97 +450,133 @@ export class AcousticModem {
 
     const analyser = this.analyser;
     const sampleRate = this.audioCtx.sampleRate;
-    const fftSize = analyser.fftSize;
-    const freqData = new Float32Array(analyser.frequencyBinCount);
+    const windowSize = Math.min(analyser.fftSize, Math.max(256, Math.round(sampleRate * 0.018)));
+    const fullTimeBuf = new Float32Array(analyser.fftSize);
 
-    const markBin = this.freqToBin(this.markFreq, sampleRate, fftSize);
-    const spaceBin = this.freqToBin(this.spaceFreq, sampleRate, fftSize);
-    const sfdBin = this.freqToBin(this.sfdFreq, sampleRate, fftSize);
-    const efdBin = this.freqToBin(this.efdFreq, sampleRate, fftSize);
-    const pilotBin = this.freqToBin(this.syncPilotFreq, sampleRate, fftSize);
-
-    // Sample interval roughly half of symbol duration
-    const pollInterval = Math.max(15, Math.floor(this.symbolDurationMs / 2));
-
+    // Poll every 8ms for crisp SFD edge detection & centered symbol sampling
     this.pollTimer = setInterval(() => {
       if (!this.isListening) return;
 
-      analyser.getFloatFrequencyData(freqData);
-
-      // Measure local peak energies in dB
-      const markDb = freqData[markBin];
-      const spaceDb = freqData[spaceBin];
-      const sfdDb = freqData[sfdBin];
-      const efdDb = freqData[efdBin];
-      const pilotDb = freqData[pilotBin];
-
-      // Measure baseline noise floor across wide band
-      let sumNoise = 0;
-      let noiseSamples = 0;
-      for (let i = 20; i < 150; i += 10) {
-        sumNoise += freqData[i];
-        noiseSamples++;
+      // Mute RX bit detection during non-loopback self-transmission so speaker output doesn't jam RX
+      if (!this.loopbackEnabled && (this.state === 'TRANSMITTING' || Date.now() < this.rxMutedUntilMs)) {
+        if (this.rxState !== 'SEARCHING_PREAMBLE') this.resetRxState();
+        return;
       }
-      const avgNoise = noiseSamples > 0 ? sumNoise / noiseSamples : -80;
+
+      analyser.getFloatTimeDomainData(fullTimeBuf);
+      // Use latest windowSize samples for minimum latency
+      const samples = fullTimeBuf.subarray(fullTimeBuf.length - windowSize);
+
+      const markDb = AcousticModem.goertzelDb(samples, sampleRate, this.markFreq);
+      const spaceDb = AcousticModem.goertzelDb(samples, sampleRate, this.spaceFreq);
+      const sfdDb = AcousticModem.goertzelDb(samples, sampleRate, this.sfdFreq);
+      const efdDb = AcousticModem.goertzelDb(samples, sampleRate, this.efdFreq);
+      const pilotDb = AcousticModem.goertzelDb(samples, sampleRate, this.syncPilotFreq);
+      // Reference out-of-band noise bins (950 Hz & 3100 Hz)
+      const noiseLow = AcousticModem.goertzelDb(samples, sampleRate, 950);
+      const noiseHigh = AcousticModem.goertzelDb(samples, sampleRate, 3100);
+      const avgNoise = (noiseLow + noiseHigh) / 2;
+
       this.diagnostics.ambientNoiseDb = Math.round(avgNoise);
 
-      const THRESHOLD_SNR = 12; // dB above ambient noise
+      const nowMs = performance.now();
+      const MIN_SNR_DB = 7;
 
-      // Demodulation State Machine
       if (this.rxState === 'SEARCHING_PREAMBLE') {
-        if (sfdDb - avgNoise > THRESHOLD_SNR && sfdDb > markDb + 3 && sfdDb > spaceDb + 3) {
-          this.rxState = 'READING_BITS';
-          this.rxBuffer = [];
-          this.state = 'RECEIVING_FRAME';
+        if (sfdDb - avgNoise > MIN_SNR_DB && sfdDb > markDb + 3 && sfdDb > spaceDb + 3) {
+          this.rxState = 'SFD_ACTIVE';
+          this.sfdDetectedAtMs = nowMs;
           this.diagnostics.peakSignalDb = Math.round(sfdDb);
           this.diagnostics.currentCarrierFreq = this.sfdFreq;
           this.notifyDiagnostics();
-        } else if (pilotDb - avgNoise > THRESHOLD_SNR) {
+        } else if (pilotDb - avgNoise > MIN_SNR_DB && pilotDb > markDb && pilotDb > spaceDb) {
           this.diagnostics.currentCarrierFreq = this.syncPilotFreq;
         } else {
           this.diagnostics.currentCarrierFreq = null;
         }
-      } else if (this.rxState === 'READING_BITS') {
-        // Check for End Frame Delimiter
-        if (efdDb - avgNoise > THRESHOLD_SNR && efdDb > markDb + 4 && efdDb > spaceDb + 4) {
-          this.finishFrameReception();
+        return;
+      }
+
+      if (this.rxState === 'SFD_ACTIVE') {
+        const dataDominant = (markDb > sfdDb + 2 || spaceDb > sfdDb + 2) && Math.max(markDb, spaceDb) - avgNoise > MIN_SNR_DB;
+        const sfdDropped = sfdDb < markDb || sfdDb < spaceDb || sfdDb - avgNoise <= MIN_SNR_DB;
+        if (dataDominant || (sfdDropped && nowMs - this.sfdDetectedAtMs >= this.symbolDurationMs * 0.8)) {
+          // Exact falling edge of SFD -> anchor bit-0 symbol clock!
+          this.rxState = 'READING_BITS';
+          this.rxBuffer = [];
+          this.bitClockStartMs = nowMs;
+          this.nextBitIndex = 0;
+          this.expectedTotalBits = null;
+          this.state = 'RECEIVING_FRAME';
+          this.notifyDiagnostics();
+        } else if (nowMs - this.sfdDetectedAtMs > this.symbolDurationMs * 5) {
+          // False alarm SFD pulse
+          this.resetRxState();
+        }
+        return;
+      }
+
+      // READING_BITS: sample strictly at center of each symbol slot: t0 + (k + 0.5) * symbolDurationMs
+      if (this.rxState === 'READING_BITS') {
+        const symMs = this.symbolDurationMs;
+        const nextSampleTime = this.bitClockStartMs + (this.nextBitIndex + 0.5) * symMs;
+
+        // Timeout guard against stray noise keeping receiver stuck
+        if (nowMs - this.bitClockStartMs > (17 + 48 + 4) * 8 * symMs + 1000) {
+          this.resetRxState();
+          this.state = 'LISTENING';
+          this.notifyDiagnostics();
           return;
         }
 
-        // Compare Mark (2000Hz) vs Space (1500Hz)
-        let detectedBit: number | null = null;
-        if (markDb > spaceDb + 4 && markDb - avgNoise > THRESHOLD_SNR) {
-          detectedBit = 1;
-        } else if (spaceDb > markDb + 4 && spaceDb - avgNoise > THRESHOLD_SNR) {
-          detectedBit = 0;
-        }
+        if (nowMs >= nextSampleTime) {
+          // Check EFD once minimum 17 bytes have arrived
+          if (this.rxBuffer.length >= 17 * 8 && efdDb - avgNoise > MIN_SNR_DB && efdDb > markDb + 2 && efdDb > spaceDb + 2) {
+            this.finishFrameReception();
+            return;
+          }
 
-        if (detectedBit !== null) {
-          if (detectedBit === this.lastDetectedBit) {
-            this.consecutiveSameBit++;
-            // Oversampling protection: record bit once per symbol duration
-            if (this.consecutiveSameBit === 2) {
-              this.rxBuffer.push(detectedBit);
+          const bit = markDb >= spaceDb ? 1 : 0;
+          const peakTone = Math.max(markDb, spaceDb);
+          this.diagnostics.currentCarrierFreq = bit === 1 ? this.markFreq : this.spaceFreq;
+          this.diagnostics.peakSignalDb = Math.round(peakTone);
+          this.rxBuffer.push(bit);
+          this.nextBitIndex++;
+
+          // Read header byte 14 (bits 112..119) -> payloadLen, to compute exact frame length!
+          if (this.expectedTotalBits === null && this.rxBuffer.length >= 15 * 8) {
+            let payloadLen = 0;
+            for (let b = 0; b < 8; b++) {
+              payloadLen = (payloadLen << 1) | this.rxBuffer[14 * 8 + b];
             }
-          } else {
-            this.lastDetectedBit = detectedBit;
-            this.consecutiveSameBit = 1;
-            this.rxBuffer.push(detectedBit);
+            if (payloadLen <= 48) {
+              this.expectedTotalBits = (15 + payloadLen + 2) * 8;
+            } else {
+              // Invalid length header -> abort bad sync early
+              this.diagnostics.corruptedFrames++;
+              this.resetRxState();
+              this.state = 'LISTENING';
+              this.notifyDiagnostics();
+              return;
+            }
+          }
+
+          if (this.expectedTotalBits !== null && this.rxBuffer.length >= this.expectedTotalBits) {
+            this.finishFrameReception();
           }
         }
       }
-    }, pollInterval);
+    }, 8);
   }
 
   private finishFrameReception() {
-    this.rxState = 'SEARCHING_PREAMBLE';
-    this.state = 'LISTENING';
+    const bits = this.rxBuffer;
+    this.resetRxState();
+    this.state = this.pendingAckPacketId ? 'WAITING_ACK' : 'LISTENING';
 
     // Convert raw bit buffer to byte array
-    const byteCount = Math.floor(this.rxBuffer.length / 8);
+    const byteCount = Math.floor(bits.length / 8);
     if (byteCount < 17) {
-      // Incomplete or noisy frame
-      this.rxBuffer = [];
       return;
     }
 
@@ -497,21 +584,20 @@ export class AcousticModem {
     for (let i = 0; i < byteCount; i++) {
       let byteVal = 0;
       for (let b = 0; b < 8; b++) {
-        byteVal = (byteVal << 1) | this.rxBuffer[i * 8 + b];
+        byteVal = (byteVal << 1) | bits[i * 8 + b];
       }
       frameBytes[i] = byteVal;
     }
-    this.rxBuffer = [];
 
     const frame = this.decodeFrame(frameBytes);
     if (!frame) return;
 
+    // Ignore own packets unless single-device loopback self-test is enabled
+    if (frame.senderId === this.localNodeIdNum && !this.loopbackEnabled) return;
+
     this.diagnostics.rxPackets++;
     const decoder = new TextDecoder();
     const rawText = decoder.decode(frame.payload);
-
-    // Ignore self-transmissions if audio feedback occurred
-    if (frame.senderId === this.localNodeIdNum) return;
 
     if (frame.frameType === 'ACK') {
       const ackTargetId = frame.packetId;
@@ -521,16 +607,17 @@ export class AcousticModem {
         this.diagnostics.ackSuccessCount++;
         this.diagnostics.lastRoundTripMs = latency;
         this.pendingAckPacketId = null;
+        this.state = this.isListening ? 'LISTENING' : 'IDLE';
         this.onAckCallbacks.forEach(cb => cb(ackTargetId, latency));
         this.notifyDiagnostics();
       }
     } else if (frame.frameType === 'BEACON') {
       this.onBeaconCallbacks.forEach(cb => cb(frame.senderId));
     } else {
-      // Normal DATA frame received
+      // Normal DATA / RELAY frame received
       this.onFrameCallbacks.forEach(cb => cb(frame, rawText));
 
-      // Ingest into unified transport pipeline if the payload contains a WaylinePacket or emergency message
+      // Ingest into unified transport pipeline if the payload contains a WaylinePacket
       try {
         if (rawText.trim().startsWith('{') && rawText.includes('"type"')) {
           const parsed = JSON.parse(rawText);
@@ -546,7 +633,7 @@ export class AcousticModem {
       if (this.autoAck) {
         setTimeout(() => {
           this.transmitAck(frame.packetId);
-        }, 150);
+        }, 120);
       }
     }
     this.notifyDiagnostics();
@@ -557,6 +644,7 @@ export class AcousticModem {
     clearTimeout(this.ackTimer);
     this.onFrameCallbacks.clear();
     this.onAckCallbacks.clear();
+    this.onAckTimeoutCallbacks.clear();
     this.onBeaconCallbacks.clear();
     this.onDiagnosticCallbacks.clear();
     this.onErrorCallbacks.clear();

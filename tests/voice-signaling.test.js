@@ -265,6 +265,17 @@ async function run() {
     assert(peersMsg, 'Bob must receive updated callsign for Alice');
     console.log('✓ Callsign change broadcasted and verified on remote peer');
 
+    // --- TEST 5: Offline Peer Immediate Rejection ---
+    console.log('Testing offline target peer rejection...');
+    clientA.send({
+      type: 'VOICE_CALL_INVITE',
+      targetPeerId: 'node_nonexistent',
+      callId: 'call_offline_check'
+    });
+    const offlineReject = await clientA.waitForMessage(m => m.type === 'VOICE_CALL_REJECT' && m.callId === 'call_offline_check');
+    assert.strictEqual(offlineReject.reason, 'offline');
+    console.log('✓ Unreachable peer invite rejected immediately with offline reason');
+
     // Close clients
     clientA.close();
     clientB.close();

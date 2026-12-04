@@ -134,4 +134,113 @@ assert.strictEqual(decodedRelay.frameType, 'RELAY');
 assert.strictEqual(decodedRelay.text, 'FORWARD_HOP_2');
 console.log('✓ Multi-hop acoustic relay frame verification verified');
 
+// 7. Real Synthesized 2-FSK Audio Waveform -> Goertzel & Symbol-Clock Demodulation
+function goertzelDb(samples, sampleRate, targetFreq) {
+  const n = samples.length;
+  const omega = (2 * Math.PI * targetFreq) / sampleRate;
+  const coeff = 2 * Math.cos(omega);
+  let q0 = 0, q1 = 0, q2 = 0;
+  const denom = n - 1 || 1;
+  for (let i = 0; i < n; i++) {
+    const win = 0.5 * (1 - Math.cos((2 * Math.PI * i) / denom));
+    q0 = coeff * q1 - q2 + samples[i] * win;
+    q2 = q1;
+    q1 = q0;
+  }
+  const power = q1 * q1 + q2 * q2 - q1 * q2 * coeff;
+  return 10 * Math.log10(Math.max(1e-12, power / (n * n * 0.25)));
+}
+
+const sampleRate = 48000;
+const symMs = 45;
+const markFreq = 2000;
+const spaceFreq = 1500;
+const sfdFreq = 2300;
+const efdFreq = 2600;
+const pilotFreq = 1750;
+
+// Encode a message that exercises consecutive 0s and 1s (0x00, 0xFF bytes inside header/packetId)
+const audioFrame = encodeTestFrame('DATA', 0x00FF00FF, 'SOS_ACOUSTIC_OK', 123456);
+const bits = [];
+for (let i = 0; i < audioFrame.length; i++) {
+  for (let b = 7; b >= 0; b--) bits.push((audioFrame[i] >> b) & 1);
+}
+
+const segments = [
+  { freq: pilotFreq, ms: 140 },
+  { freq: sfdFreq, ms: 90 },
+  ...bits.map((b) => ({ freq: b === 1 ? markFreq : spaceFreq, ms: symMs })),
+  { freq: efdFreq, ms: 90 }
+];
+const totalSamples = segments.reduce((acc, s) => acc + Math.round((s.ms / 1000) * sampleRate), 0);
+const pcm = new Float32Array(totalSamples);
+let cursor = 0;
+let phase = 0;
+for (const seg of segments) {
+  const count = Math.round((seg.ms / 1000) * sampleRate);
+  const inc = (2 * Math.PI * seg.freq) / sampleRate;
+  for (let i = 0; i < count; i++) {
+    // Include realistic mild ambient noise
+    const noise = (Math.sin(cursor * 0.13) + Math.cos(cursor * 0.07)) * 0.02;
+    pcm[cursor++] = 0.45 * Math.sin(phase) + noise;
+    phase += inc;
+  }
+}
+
+// Simulate 8ms receiver poll loop with SFD falling-edge clock lock + Goertzel centered window
+const winSize = Math.round(sampleRate * 0.018);
+const stepSamples = Math.round(sampleRate * 0.008);
+let rxState = 'SEARCHING_PREAMBLE';
+let rxBits = [];
+let bitClockSample = 0;
+let nextBitIdx = 0;
+let expectedBits = null;
+let decodedAudioResult = null;
+
+for (let pos = winSize; pos < pcm.length; pos += stepSamples) {
+  const win = pcm.subarray(pos - winSize, pos);
+  const mDb = goertzelDb(win, sampleRate, markFreq);
+  const sDb = goertzelDb(win, sampleRate, spaceFreq);
+  const sfdDb = goertzelDb(win, sampleRate, sfdFreq);
+  const noiseAvg = (goertzelDb(win, sampleRate, 950) + goertzelDb(win, sampleRate, 3100)) / 2;
+
+  if (rxState === 'SEARCHING_PREAMBLE') {
+    if (sfdDb - noiseAvg > 7 && sfdDb > mDb + 3 && sfdDb > sDb + 3) {
+      rxState = 'SFD_ACTIVE';
+    }
+  } else if (rxState === 'SFD_ACTIVE') {
+    if ((mDb > sfdDb + 2 || sDb > sfdDb + 2) && Math.max(mDb, sDb) - noiseAvg > 7) {
+      rxState = 'READING_BITS';
+      bitClockSample = pos;
+      nextBitIdx = 0;
+    }
+  } else if (rxState === 'READING_BITS') {
+    const targetSample = bitClockSample + (nextBitIdx + 0.5) * (symMs / 1000) * sampleRate;
+    if (pos >= targetSample) {
+      rxBits.push(mDb >= sDb ? 1 : 0);
+      nextBitIdx++;
+      if (expectedBits === null && rxBits.length >= 15 * 8) {
+        let len = 0;
+        for (let b = 0; b < 8; b++) len = (len << 1) | rxBits[14 * 8 + b];
+        expectedBits = (15 + len + 2) * 8;
+      }
+      if (expectedBits !== null && rxBits.length >= expectedBits) {
+        const outBytes = new Uint8Array(rxBits.length / 8);
+        for (let i = 0; i < outBytes.length; i++) {
+          let v = 0;
+          for (let b = 0; b < 8; b++) v = (v << 1) | rxBits[i * 8 + b];
+          outBytes[i] = v;
+        }
+        decodedAudioResult = decodeTestFrame(outBytes);
+        break;
+      }
+    }
+  }
+}
+
+assert(decodedAudioResult && !decodedAudioResult.error, 'Synthesized 2-FSK PCM waveform must decode cleanly without CRC error');
+assert.strictEqual(decodedAudioResult.packetId, 0x00FF00FF, 'Consecutive 0x00 and 0xFF bit runs must survive intact');
+assert.strictEqual(decodedAudioResult.text, 'SOS_ACOUSTIC_OK');
+console.log('✓ End-to-end 48kHz 2-FSK Goertzel DSP + symbol-clock recovery verified');
+
 console.log('[TEST] All Acoustic Modem unit tests PASSED successfully!\n');

@@ -24,12 +24,15 @@ class VoiceManagerService {
   // 1-to-1 Calling State
   public activeCall: ActiveCallSession | null = null;
   private callPeer: VoicePeer | null = null;
+  private disconnectGraceTimer: any = null;
+  private ringTimeoutTimer: any = null;
 
   // Group Voice Room State
   public activeRoom: VoiceRoomSession | null = null;
   public roomsList: VoiceRoomInfo[] = [];
 
   // Hardware & Audio Stream
+  public isTestingMic = false;
   private localStream: MediaStream | null = null;
   private localAudioMeter: AudioLevelMonitor | null = null;
   private toneSynth: VoiceToneSynthesizer = new VoiceToneSynthesizer();
@@ -82,7 +85,10 @@ class VoiceManagerService {
 
     const stream = await VoicePermissionsService.requestMicrophone();
     this.localStream = stream;
-    this.diagnostics.activeAudioTracks = stream.getAudioTracks().length;
+    const tracks = stream.getAudioTracks();
+    this.diagnostics.activeAudioTracks = tracks.length;
+    this.diagnostics.microphonePermission = 'granted';
+    this.diagnostics.audioSampleRate = tracks[0]?.getSettings?.().sampleRate;
 
     // Start local audio level meter
     this.localAudioMeter = new AudioLevelMonitor((level, isSpeaking) => {
@@ -98,7 +104,36 @@ class VoiceManagerService {
     return stream;
   }
 
+  public async startMicTest(): Promise<void> {
+    if (this.isTestingMic) return;
+    await this.acquireMicrophone();
+    this.isTestingMic = true;
+    this.notify();
+  }
+
+  public stopMicTest(): void {
+    if (!this.isTestingMic) return;
+    this.isTestingMic = false;
+    if (!this.activeCall && !this.activeRoom) {
+      this.releaseMicrophone();
+    }
+    this.notify();
+  }
+
+  public retryAudioPlayback(): void {
+    this.callPeer?.attemptAudioPlay();
+    this.diagnostics.audioPlaybackBlocked = false;
+    this.notify();
+  }
+
+  public isRoomMuted(): boolean {
+    if (!this.activeRoom) return false;
+    const local = this.activeRoom.getRoomInfo().participants.find(p => p.peerId === this.localNodeId);
+    return local ? local.isMuted : this.diagnostics.activeAudioTracks === 0;
+  }
+
   private releaseMicrophone() {
+    this.isTestingMic = false;
     if (this.localAudioMeter) {
       this.localAudioMeter.stop();
       this.localAudioMeter = null;
@@ -111,6 +146,7 @@ class VoiceManagerService {
     }
     this.diagnostics.activeAudioTracks = 0;
     this.diagnostics.inputAudioLevel = 0;
+    this.diagnostics.audioSampleRate = undefined;
   }
 
   // --- 1-to-1 Private Voice Calling ---
@@ -119,6 +155,7 @@ class VoiceManagerService {
     if ((this.activeCall && this.activeCall.state !== 'ENDED') || this.activeRoom) {
       throw new Error('Another call or voice room is currently active.');
     }
+    this.isTestingMic = false;
 
     const callId = `call_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     this.activeCall = {
@@ -163,6 +200,10 @@ class VoiceManagerService {
             this.activeCall.remoteSpeaking = isSpeaking;
             this.notify();
           }
+        },
+        onPlaybackBlocked: (blocked) => {
+          this.diagnostics.audioPlaybackBlocked = blocked;
+          this.notify();
         }
       });
 
@@ -174,6 +215,13 @@ class VoiceManagerService {
         targetPeerId: peerId,
         callId
       });
+
+      clearTimeout(this.ringTimeoutTimer);
+      this.ringTimeoutTimer = setTimeout(() => {
+        if (this.activeCall && this.activeCall.callId === callId && this.activeCall.state === 'OUTGOING_CALLING') {
+          this.endCall('No answer from peer');
+        }
+      }, 35000);
 
     } catch (err: any) {
       this.toneSynth.stop();
@@ -219,6 +267,10 @@ class VoiceManagerService {
             this.activeCall.remoteSpeaking = isSpeaking;
             this.notify();
           }
+        },
+        onPlaybackBlocked: (blocked) => {
+          this.diagnostics.audioPlaybackBlocked = blocked;
+          this.notify();
         }
       });
 
@@ -308,33 +360,49 @@ class VoiceManagerService {
     if (!this.activeCall) return;
 
     if (state === 'connected' || state === 'completed') {
+      clearTimeout(this.disconnectGraceTimer);
+      clearTimeout(this.ringTimeoutTimer);
       this.toneSynth.stop();
       this.activeCall.state = 'CONNECTED';
       if (!this.activeCall.connectedAt) {
         this.activeCall.connectedAt = Date.now();
       }
-    } else if (state === 'failed' || state === 'disconnected' || state === 'closed') {
+    } else if (state === 'disconnected') {
       if (this.activeCall.state === 'CONNECTED') {
+        clearTimeout(this.disconnectGraceTimer);
+        this.disconnectGraceTimer = setTimeout(() => {
+          if (this.activeCall?.state === 'CONNECTED') {
+            this.endCall('Voice connection lost');
+          }
+        }, 4000);
+      }
+    } else if (state === 'failed' || state === 'closed') {
+      if (this.activeCall.state === 'CONNECTED' || this.activeCall.state === 'CONNECTING') {
         this.endCall('Voice connection lost');
       }
     }
     this.notify();
   }
 
-  private cleanupCall(clearActive = true) {
+  private cleanupCall(clearActive = true, preserveState = false) {
+    clearTimeout(this.disconnectGraceTimer);
+    clearTimeout(this.ringTimeoutTimer);
     this.toneSynth.stop();
+    this.diagnostics.audioPlaybackBlocked = false;
     if (this.callPeer) {
       this.callPeer.destroy();
       this.callPeer = null;
     }
     this.releaseMicrophone();
     if (this.activeCall) {
-      this.activeCall.state = 'ENDED';
+      if (!preserveState) {
+        this.activeCall.state = 'ENDED';
+      }
       this.activeCall.endedAt = Date.now();
       this.notify();
       if (clearActive) {
         setTimeout(() => {
-          if (this.activeCall?.state === 'ENDED') {
+          if (this.activeCall?.state === 'ENDED' || this.activeCall?.state === 'BUSY') {
             this.activeCall = null;
             this.notify();
           }
@@ -461,8 +529,8 @@ class VoiceManagerService {
     switch (msg.type) {
       case 'VOICE_CALL_INVITE': {
         const { callerId, callerName, callId } = msg;
-        // If already in a call or room, send busy
-        if (this.activeCall || this.activeRoom) {
+        // If already in an active call or room, send busy (ignore stale ENDED states)
+        if ((this.activeCall && this.activeCall.state !== 'ENDED' && this.activeCall.state !== 'BUSY') || this.activeRoom) {
           voiceSignaling.send({
             type: 'VOICE_CALL_REJECT',
             targetPeerId: callerId,
@@ -471,6 +539,7 @@ class VoiceManagerService {
           });
           return;
         }
+        this.activeCall = null;
 
         this.activeCall = {
           callId,
@@ -493,6 +562,8 @@ class VoiceManagerService {
 
       case 'VOICE_CALL_ACCEPT': {
         if (this.activeCall && !this.activeCall.isIncoming && this.activeCall.callId === msg.callId) {
+          clearTimeout(this.ringTimeoutTimer);
+          this.toneSynth.stop();
           this.activeCall.state = 'CONNECTING';
           this.notify();
         }
@@ -501,9 +572,15 @@ class VoiceManagerService {
 
       case 'VOICE_CALL_REJECT': {
         if (this.activeCall && this.activeCall.callId === msg.callId) {
-          this.activeCall.state = msg.reason === 'busy' ? 'BUSY' : 'ENDED';
-          this.activeCall.errorMessage = msg.reason === 'busy' ? 'User is busy on another call' : 'Call declined';
-          this.cleanupCall();
+          const isBusy = msg.reason === 'busy';
+          const isOffline = msg.reason === 'offline';
+          this.activeCall.state = isBusy ? 'BUSY' : 'ENDED';
+          this.activeCall.errorMessage = isBusy
+            ? 'User is busy on another call'
+            : isOffline
+              ? 'Peer is offline or unreachable'
+              : 'Call declined';
+          this.cleanupCall(false, isBusy);
         }
         break;
       }

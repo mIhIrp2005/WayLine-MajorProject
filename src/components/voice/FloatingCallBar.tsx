@@ -108,6 +108,24 @@ export const FloatingCallBar: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+          {voiceManager.diagnostics.audioPlaybackBlocked && (
+            <button
+              type="button"
+              onClick={() => voiceManager.retryAudioPlayback()}
+              style={{
+                background: 'var(--color-yellow)',
+                color: '#111',
+                border: 'none',
+                borderRadius: 6,
+                padding: '6px 10px',
+                fontSize: 11,
+                fontWeight: 800,
+                cursor: 'pointer'
+              }}
+            >
+              Enable Audio
+            </button>
+          )}
           <button
             onClick={() => voiceManager.toggleMute()}
             style={{
@@ -153,7 +171,7 @@ export const FloatingCallBar: React.FC = () => {
 
   // Active Voice Room Bar
   if (isInRoom && activeRoomInfo) {
-    const isMuted = voiceManager.diagnostics.activeAudioTracks === 0;
+    const isMuted = voiceManager.isRoomMuted();
     const participantCount = activeRoomInfo.participants.length;
 
     return (
@@ -210,6 +228,24 @@ export const FloatingCallBar: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+          {voiceManager.diagnostics.audioPlaybackBlocked && (
+            <button
+              type="button"
+              onClick={() => voiceManager.retryAudioPlayback()}
+              style={{
+                background: 'var(--color-yellow)',
+                color: '#111',
+                border: 'none',
+                borderRadius: 6,
+                padding: '6px 10px',
+                fontSize: 11,
+                fontWeight: 800,
+                cursor: 'pointer'
+              }}
+            >
+              Enable Audio
+            </button>
+          )}
           <button
             onClick={() => voiceManager.toggleMute()}
             style={{

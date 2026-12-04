@@ -61,17 +61,27 @@ export class VoicePermissionsService {
       throw new Error('Microphone device not supported by this browser.');
     }
 
+    const speechConstraints: MediaTrackConstraints = {
+      sampleRate: { ideal: 48000 },
+      channelCount: { ideal: 1 },
+      echoCancellation: { ideal: true },
+      noiseSuppression: { ideal: true },
+      autoGainControl: { ideal: true }
+    };
+
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true
-        },
+      return await navigator.mediaDevices.getUserMedia({
+        audio: speechConstraints,
         video: false
       });
-      return stream;
     } catch (err: any) {
+      if (err.name === 'OverconstrainedError' || err.name === 'TypeError') {
+        try {
+          return await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        } catch (fallbackErr: any) {
+          err = fallbackErr;
+        }
+      }
       if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
         throw new Error('Microphone permission was denied. Tap the browser address bar / lock icon to allow microphone access.');
       } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {

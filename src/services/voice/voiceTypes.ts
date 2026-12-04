@@ -81,5 +81,7 @@ export interface VoiceDiagnosticsState {
   microphonePermission: 'prompt' | 'granted' | 'denied' | 'unknown';
   activeAudioTracks: number;
   inputAudioLevel: number;
+  audioSampleRate?: number;
+  audioPlaybackBlocked?: boolean;
   selectedAudioDeviceId?: string;
 }

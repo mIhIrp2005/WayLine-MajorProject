@@ -562,6 +562,39 @@ function connectOutboundPeer(peer) {
   }
 }
 
+// Route voice signaling locally or relay across linked mesh nodes
+function deliverVoiceSignal(targetPeerId, payloadObj, excludePeerNodeId = null, relayHops = 0) {
+  let deliveredLocal = false;
+  const serialized = JSON.stringify(payloadObj);
+
+  for (const [ws, client] of registeredClients.entries()) {
+    if (client.nodeId === targetPeerId && ws.readyState === WebSocket.OPEN) {
+      ws.send(serialized);
+      deliveredLocal = true;
+    }
+  }
+  if (deliveredLocal) return 'local';
+
+  if (relayHops < 2 && peerSockets.size > 0) {
+    let relayed = false;
+    const relayMsg = JSON.stringify({
+      type: 'VOICE_RELAY',
+      id: `vrelay_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      targetPeerId,
+      payload: payloadObj,
+      hops: relayHops + 1
+    });
+    for (const [peerId, ws] of peerSockets.entries()) {
+      if (peerId !== excludePeerNodeId && ws.readyState === WebSocket.OPEN) {
+        ws.send(relayMsg);
+        relayed = true;
+      }
+    }
+    if (relayed) return 'relayed';
+  }
+  return 'none';
+}
+
 // Handle packet from a peer node
 function handlePeerPacket(packet, sourcePeerId) {
   if (!packet || !packet.id) return;
@@ -572,6 +605,12 @@ function handlePeerPacket(packet, sourcePeerId) {
   if (seenPackets.size > 2000) {
     const first = seenPackets.values().next().value;
     seenPackets.delete(first);
+  }
+
+  // Forwarded cross-node voice call / WebRTC signal
+  if (packet.type === 'VOICE_RELAY' && packet.targetPeerId && packet.payload) {
+    deliverVoiceSignal(packet.targetPeerId, packet.payload, sourcePeerId, packet.hops || 1);
+    return;
   }
 
   console.log(`[WAYLINE] Received ${packet.type} [${packet.id}] from ${packet.senderName}`);
@@ -657,88 +696,70 @@ function handleClientMessage(msg, clientWs) {
       }
     }
   } else if (msg.type === 'VOICE_CALL_INVITE') {
-    // 1-to-1 Call Invitation
     const { targetPeerId, callId } = msg;
     const sender = registeredClients.get(clientWs);
     if (!targetPeerId || !callId || !sender) return;
 
-    for (const [ws, client] of registeredClients.entries()) {
-      if (client.nodeId === targetPeerId && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({
-          type: 'VOICE_CALL_INVITE',
-          callId,
-          callerId: sender.nodeId,
-          callerName: sender.nodeName
-        }));
-        break;
-      }
+    const status = deliverVoiceSignal(targetPeerId, {
+      type: 'VOICE_CALL_INVITE',
+      callId,
+      callerId: sender.nodeId,
+      callerName: sender.nodeName
+    });
+    if (status === 'none' && clientWs.readyState === WebSocket.OPEN) {
+      clientWs.send(JSON.stringify({
+        type: 'VOICE_CALL_REJECT',
+        callId,
+        reason: 'offline',
+        senderId: targetPeerId
+      }));
     }
   } else if (msg.type === 'VOICE_CALL_ACCEPT') {
     const { targetPeerId, callId } = msg;
     const sender = registeredClients.get(clientWs);
     if (!targetPeerId || !callId || !sender) return;
 
-    for (const [ws, client] of registeredClients.entries()) {
-      if (client.nodeId === targetPeerId && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({
-          type: 'VOICE_CALL_ACCEPT',
-          callId,
-          calleeId: sender.nodeId,
-          calleeName: sender.nodeName
-        }));
-        break;
-      }
-    }
+    deliverVoiceSignal(targetPeerId, {
+      type: 'VOICE_CALL_ACCEPT',
+      callId,
+      calleeId: sender.nodeId,
+      calleeName: sender.nodeName
+    });
   } else if (msg.type === 'VOICE_CALL_REJECT') {
     const { targetPeerId, callId, reason } = msg;
     const sender = registeredClients.get(clientWs);
     if (!targetPeerId || !callId || !sender) return;
 
-    for (const [ws, client] of registeredClients.entries()) {
-      if (client.nodeId === targetPeerId && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({
-          type: 'VOICE_CALL_REJECT',
-          callId,
-          reason: reason || 'declined',
-          senderId: sender.nodeId
-        }));
-        break;
-      }
-    }
+    deliverVoiceSignal(targetPeerId, {
+      type: 'VOICE_CALL_REJECT',
+      callId,
+      reason: reason || 'declined',
+      senderId: sender.nodeId
+    });
   } else if (msg.type === 'VOICE_CALL_END') {
     const { targetPeerId, callId } = msg;
     const sender = registeredClients.get(clientWs);
     if (!targetPeerId || !callId || !sender) return;
 
-    for (const [ws, client] of registeredClients.entries()) {
-      if (client.nodeId === targetPeerId && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({
-          type: 'VOICE_CALL_END',
-          callId,
-          senderId: sender.nodeId
-        }));
-        break;
-      }
-    }
+    deliverVoiceSignal(targetPeerId, {
+      type: 'VOICE_CALL_END',
+      callId,
+      senderId: sender.nodeId
+    });
   } else if (msg.type === 'VOICE_SIGNAL') {
     // Forward WebRTC audio SDP offer, answer, or ICE candidate
     const { targetPeerId, signal, callId, roomId } = msg;
     const sender = registeredClients.get(clientWs);
     if (!targetPeerId || !signal || !sender) return;
 
-    for (const [ws, client] of registeredClients.entries()) {
-      if (client.nodeId === targetPeerId && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({
-          type: 'VOICE_SIGNAL',
-          senderId: sender.nodeId,
-          senderName: sender.nodeName,
-          signal,
-          callId,
-          roomId
-        }));
-        break;
-      }
-    }
+    deliverVoiceSignal(targetPeerId, {
+      type: 'VOICE_SIGNAL',
+      senderId: sender.nodeId,
+      senderName: sender.nodeName,
+      signal,
+      callId,
+      roomId
+    });
   } else if (msg.type === 'VOICE_ROOM_CREATE') {
     const { roomId, name } = msg;
     const sender = registeredClients.get(clientWs);
@@ -915,18 +936,23 @@ function broadcastPeersToClients() {
 
   for (const [ws, info] of registeredClients.entries()) {
     if (ws.readyState === WebSocket.OPEN) {
-      // All other connected browser clients on this LAN
-      const otherClients = Array.from(registeredClients.entries())
-        .filter(([cWs]) => cWs !== ws)
-        .map(([_, c]) => ({
-          id: c.nodeId,
-          name: c.nodeName,
-          address: c.ip,
-          status: 'CONNECTED',
-          transport: 'WEBSOCKET',
-          lastSeen: c.lastSeen,
-          isRelay: true
-        }));
+      // All other connected browser clients on this LAN (deduplicated by nodeId)
+      const seenClientIds = new Set();
+      const otherClients = [];
+      for (const [cWs, c] of registeredClients.entries()) {
+        if (cWs !== ws && cWs.readyState === WebSocket.OPEN && !seenClientIds.has(c.nodeId)) {
+          seenClientIds.add(c.nodeId);
+          otherClients.push({
+            id: c.nodeId,
+            name: c.nodeName,
+            address: c.ip,
+            status: 'CONNECTED',
+            transport: 'WEBSOCKET',
+            lastSeen: c.lastSeen,
+            isRelay: true
+          });
+        }
+      }
 
       const combinedPeers = [...otherClients, ...daemonPeers];
       ws.send(JSON.stringify({ type: 'PEERS_UPDATED', peers: combinedPeers }));

@@ -26,28 +26,35 @@ export class AudioLevelMonitor {
       }
 
       this.analyser = this.audioCtx.createAnalyser();
-      this.analyser.fftSize = 256;
-      this.analyser.smoothingTimeConstant = 0.4;
+      this.analyser.fftSize = 1024;
+      this.analyser.smoothingTimeConstant = 0.5;
 
       this.source = this.audioCtx.createMediaStreamSource(stream);
       this.source.connect(this.analyser);
 
-      const bufferLength = this.analyser.frequencyBinCount;
-      this.pcmData = new Uint8Array(bufferLength);
+      // Use time-domain RMS sampling so voice waveform amplitude reads accurately across all vocal pitches
+      this.pcmData = new Uint8Array(this.analyser.fftSize);
+      let smoothedLevel = 0;
+      let lastEmit = 0;
 
-      const loop = () => {
+      const loop = (now: number) => {
         if (!this.analyser || !this.pcmData) return;
-        this.analyser.getByteFrequencyData(this.pcmData);
+        this.analyser.getByteTimeDomainData(this.pcmData);
 
-        let sum = 0;
+        let sumSquares = 0;
         for (let i = 0; i < this.pcmData.length; i++) {
-          sum += this.pcmData[i];
+          const sample = (this.pcmData[i] - 128) / 128;
+          sumSquares += sample * sample;
         }
-        const avg = sum / this.pcmData.length;
-        const normalized = Math.min(1, avg / 85);
-        const isSpeaking = normalized > 0.12;
+        const rms = Math.sqrt(sumSquares / this.pcmData.length);
+        const rawLevel = Math.min(1, rms * 4.5);
+        smoothedLevel = smoothedLevel * 0.55 + rawLevel * 0.45;
 
-        this.onLevelCallback(Number(normalized.toFixed(2)), isSpeaking);
+        if (now - lastEmit >= 55) {
+          lastEmit = now;
+          const level = Number(smoothedLevel.toFixed(2));
+          this.onLevelCallback(level, level > 0.08);
+        }
         this.animId = requestAnimationFrame(loop);
       };
 

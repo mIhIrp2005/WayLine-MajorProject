@@ -31,9 +31,9 @@ export const AcousticLabView: React.FC<AcousticLabViewProps> = ({ localNodeName 
   const modemRef = useRef<AcousticModem | null>(null);
 
   // Status & Permission states
-  const [isSecureContext, setIsSecureContext] = useState(typeof window !== 'undefined' ? window.isSecureContext : false);
+  const [isSecureContext] = useState(typeof window !== 'undefined' ? window.isSecureContext : false);
   const [micPermissionState, setMicPermissionState] = useState<'prompt' | 'granted' | 'denied' | 'unknown'>('unknown');
-  const [audioCtxState, setAudioCtxState] = useState<string>('suspended');
+  const [micError, setMicError] = useState<string | null>(null);
   const [isListening, setIsListening] = useState(false);
   const [modemState, setModemState] = useState<string>('IDLE');
 
@@ -46,6 +46,7 @@ export const AcousticLabView: React.FC<AcousticLabViewProps> = ({ localNodeName 
   // Receiver state
   const [lastDecodedPacket, setLastDecodedPacket] = useState<{ frame: AcousticFrame; text: string; time: number } | null>(null);
   const [autoAckEnabled, setAutoAckEnabled] = useState(true);
+  const [loopbackEnabled, setLoopbackEnabled] = useState(false);
 
   // Round-trip test state
   const [roundTripState, setRoundTripState] = useState<'IDLE' | 'TRANSMITTING' | 'WAITING_ACK' | 'ACKNOWLEDGED' | 'TIMEOUT'>('IDLE');
@@ -156,9 +157,19 @@ export const AcousticLabView: React.FC<AcousticLabViewProps> = ({ localNodeName 
       setIsListening(modem.isListening);
     });
 
+    const unsubAckTimeout = modem.onAckTimeout(() => {
+      setRoundTripState((current) => (current === 'WAITING_ACK' || current === 'TRANSMITTING') ? 'TIMEOUT' : current);
+    });
+
+    const unsubError = modem.onError((msg) => {
+      setMicError(msg);
+    });
+
     return () => {
       unsubFrame();
       unsubAckRef();
+      unsubAckTimeout();
+      unsubError();
       unsubBeaconRef();
       unsubDiag();
       modem.destroy();
@@ -169,6 +180,7 @@ export const AcousticLabView: React.FC<AcousticLabViewProps> = ({ localNodeName 
   const handleToggleListening = async () => {
     const modem = modemRef.current;
     if (!modem) return;
+    setMicError(null);
 
     if (modem.isListening) {
       modem.stopListening();
@@ -230,15 +242,13 @@ export const AcousticLabView: React.FC<AcousticLabViewProps> = ({ localNodeName 
     setIsTransmitting(true);
 
     try {
+      if (!modem.isListening) {
+        await modem.startListening();
+      }
       modem.symbolDurationMs = symbolDuration;
-      const testMsg = `RTT_PING_${Date.now() % 10000}`;
+      const testMsg = `RTT_${Date.now() % 10000}`;
       await modem.transmitPacket(testMsg, 'DATA');
-      setRoundTripState('WAITING_ACK');
-
-      // 4.5s ACK timeout
-      setTimeout(() => {
-        setRoundTripState((current) => current === 'WAITING_ACK' ? 'TIMEOUT' : current);
-      }, 4500);
+      setRoundTripState((current) => current === 'TRANSMITTING' ? 'WAITING_ACK' : current);
     } catch (e) {
       setRoundTripState('TIMEOUT');
     } finally {
@@ -299,7 +309,7 @@ export const AcousticLabView: React.FC<AcousticLabViewProps> = ({ localNodeName 
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 16 }}>
         
         {/* Card A: Device, Secure Context & Hardware Status */}
         <div className="bento-card blue-tint">
@@ -349,6 +359,11 @@ export const AcousticLabView: React.FC<AcousticLabViewProps> = ({ localNodeName 
               {isListening ? <Square size={16} /> : <Mic size={16} />}
               {isListening ? 'Stop Microphone Listener' : 'Start Microphone Listener'}
             </button>
+            {micError && (
+              <div style={{ marginTop: 8, fontSize: '0.78rem', color: 'var(--color-coral)', lineHeight: 1.4 }}>
+                {micError}
+              </div>
+            )}
           </div>
         </div>
 
@@ -489,20 +504,37 @@ export const AcousticLabView: React.FC<AcousticLabViewProps> = ({ localNodeName 
             )}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 14 }}>
-            <input
-              type="checkbox"
-              id="auto-ack-toggle"
-              checked={autoAckEnabled}
-              onChange={(e) => {
-                setAutoAckEnabled(e.target.checked);
-                if (modemRef.current) modemRef.current.autoAck = e.target.checked;
-              }}
-              style={{ width: 16, height: 16, cursor: 'pointer' }}
-            />
-            <label htmlFor="auto-ack-toggle" style={{ fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer' }}>
-              Automatic Acoustic ACK (Respond with confirmation tone)
-            </label>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <input
+                type="checkbox"
+                id="auto-ack-toggle"
+                checked={autoAckEnabled}
+                onChange={(e) => {
+                  setAutoAckEnabled(e.target.checked);
+                  if (modemRef.current) modemRef.current.autoAck = e.target.checked;
+                }}
+                style={{ width: 16, height: 16, cursor: 'pointer' }}
+              />
+              <label htmlFor="auto-ack-toggle" style={{ fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer' }}>
+                Automatic Acoustic ACK (Respond with confirmation tone)
+              </label>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <input
+                type="checkbox"
+                id="loopback-toggle"
+                checked={loopbackEnabled}
+                onChange={(e) => {
+                  setLoopbackEnabled(e.target.checked);
+                  if (modemRef.current) modemRef.current.loopbackEnabled = e.target.checked;
+                }}
+                style={{ width: 16, height: 16, cursor: 'pointer' }}
+              />
+              <label htmlFor="loopback-toggle" style={{ fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer' }}>
+                1-Device Speaker-to-Mic Self-Test (Decode own tones)
+              </label>
+            </div>
           </div>
         </div>
 
@@ -587,7 +619,7 @@ export const AcousticLabView: React.FC<AcousticLabViewProps> = ({ localNodeName 
                   justifyContent: 'space-between', 
                   padding: '6px 8px', 
                   background: 'var(--color-paper)', 
-                  border: '1px solid var(--color-ink)', 
+                  border: '1px solid var(--color-border)', 
                   borderRadius: 'var(--radius-sm)',
                   fontSize: '0.78rem',
                   fontFamily: 'var(--font-mono)'
@@ -610,24 +642,24 @@ export const AcousticLabView: React.FC<AcousticLabViewProps> = ({ localNodeName 
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10, fontSize: '0.8rem', fontFamily: 'var(--font-mono)' }}>
-            <div style={{ background: 'var(--color-paper-card)', border: '1px solid var(--color-ink)', padding: 8, borderRadius: 4 }}>
+            <div style={{ background: 'var(--color-paper-card)', border: '1px solid var(--color-border)', padding: 8, borderRadius: 4 }}>
               <div style={{ color: 'var(--color-ink-muted)', fontSize: '0.7rem' }}>PACKETS SENT (TX)</div>
               <div style={{ fontSize: '1.2rem', fontWeight: 900 }}>{diagnostics.txPackets}</div>
             </div>
 
-            <div style={{ background: 'var(--color-paper-card)', border: '1px solid var(--color-ink)', padding: 8, borderRadius: 4 }}>
+            <div style={{ background: 'var(--color-paper-card)', border: '1px solid var(--color-border)', padding: 8, borderRadius: 4 }}>
               <div style={{ color: 'var(--color-ink-muted)', fontSize: '0.7rem' }}>PACKETS DECODED (RX)</div>
               <div style={{ fontSize: '1.2rem', fontWeight: 900, color: '#73966A' }}>{diagnostics.rxPackets}</div>
             </div>
 
-            <div style={{ background: 'var(--color-paper-card)', border: '1px solid var(--color-ink)', padding: 8, borderRadius: 4 }}>
+            <div style={{ background: 'var(--color-paper-card)', border: '1px solid var(--color-border)', padding: 8, borderRadius: 4 }}>
               <div style={{ color: 'var(--color-ink-muted)', fontSize: '0.7rem' }}>CRC FAILURES</div>
               <div style={{ fontSize: '1.2rem', fontWeight: 900, color: diagnostics.corruptedFrames > 0 ? '#EA644B' : 'inherit' }}>
                 {diagnostics.corruptedFrames}
               </div>
             </div>
 
-            <div style={{ background: 'var(--color-paper-card)', border: '1px solid var(--color-ink)', padding: 8, borderRadius: 4 }}>
+            <div style={{ background: 'var(--color-paper-card)', border: '1px solid var(--color-border)', padding: 8, borderRadius: 4 }}>
               <div style={{ color: 'var(--color-ink-muted)', fontSize: '0.7rem' }}>ACK SUCCESS / FAIL</div>
               <div style={{ fontSize: '1.2rem', fontWeight: 900 }}>
                 {diagnostics.ackSuccessCount} / {diagnostics.ackFailureCount}
@@ -674,7 +706,7 @@ export const AcousticLabView: React.FC<AcousticLabViewProps> = ({ localNodeName 
                 alignItems: 'center', 
                 padding: '8px 12px', 
                 background: 'var(--color-paper-card)', 
-                border: '1px solid var(--color-ink)', 
+                border: '1px solid var(--color-border)', 
                 borderRadius: 'var(--radius-sm)',
                 fontSize: '0.8rem',
                 fontFamily: 'var(--font-mono)'

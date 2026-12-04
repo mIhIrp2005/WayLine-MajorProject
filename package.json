@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "start": "node server/wayline-node.js",
     "cert:gen": "node server/generate-cert.js",
-    "test": "node tests/hardening.test.js && node tests/crypto.test.js && node tests/chain-relay.test.js && node tests/voice-signaling.test.js && node tests/host-redirect.test.js && node tests/incident-triage.test.js"
+    "test": "node tests/hardening.test.js && node tests/crypto.test.js && node tests/chain-relay.test.js && node tests/voice-signaling.test.js && node tests/host-redirect.test.js && node tests/incident-triage.test.js && node tests/acoustic-modem.test.js"
   },
   "dependencies": {
     "@types/qrcode": "^1.5.6",
