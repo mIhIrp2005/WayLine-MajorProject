@@ -61,16 +61,17 @@ export const FieldDesk: React.FC<FieldDeskProps> = ({
   const [wifiSsid, setWifiSsid] = useState('WAYLINE_MESH');
   const [wifiPassword, setWifiPassword] = useState('wayline123');
   const [qrDataUrl, setQrDataUrl] = useState('');
-  const [preferHttpsQr, setPreferHttpsQr] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
   const activeIncidents = incidents.filter(i => i.status === 'ACTIVE');
   const recentMessages = messages.slice(-3).reverse();
 
-  // Dynamic application URL: HTTP avoids self-signed SSL wall on new phones; HTTPS unlocks voice + 1-tap WebAPK
-  const canonicalAppUrl = preferHttpsQr
-    ? getCanonicalAppUrl(transportState.listeningAddress, transportState.httpsListeningAddress, transportState.hasHttps)
-    : getCanonicalAppUrl(transportState.listeningAddress, null, false);
+  // Prefer HTTPS URL so QR joins immediately unlock GPS, microphone, and native PWA install
+  const canonicalAppUrl = getCanonicalAppUrl(
+    transportState.listeningAddress,
+    transportState.httpsListeningAddress,
+    transportState.hasHttps
+  );
 
   useEffect(() => {
     const payload = qrMode === 'wifi'
@@ -579,43 +580,6 @@ export const FieldDesk: React.FC<FieldDeskProps> = ({
             <div style={{ marginTop: 10, fontSize: '0.84rem', fontWeight: 800, fontFamily: 'var(--font-mono)', color: 'var(--color-coral)', wordBreak: 'break-all' }}>
               {qrMode === 'app' ? canonicalAppUrl : `Wi-Fi: ${wifiSsid}`}
             </div>
-
-            {qrMode === 'app' && transportState.hasHttps && transportState.httpsListeningAddress && (
-              <div style={{ marginTop: 8, display: 'inline-flex', gap: 4, background: 'var(--color-paper-dark)', padding: 2, borderRadius: 'var(--radius-sm)' }}>
-                <button
-                  type="button"
-                  onClick={() => setPreferHttpsQr(false)}
-                  style={{
-                    padding: '3px 8px',
-                    fontSize: '0.72rem',
-                    fontWeight: 700,
-                    border: 'none',
-                    borderRadius: 4,
-                    background: !preferHttpsQr ? 'var(--color-paper-card)' : 'transparent',
-                    color: 'var(--color-ink)',
-                    cursor: 'pointer'
-                  }}
-                >
-                  HTTP (Instant Open)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreferHttpsQr(true)}
-                  style={{
-                    padding: '3px 8px',
-                    fontSize: '0.72rem',
-                    fontWeight: 700,
-                    border: 'none',
-                    borderRadius: 4,
-                    background: preferHttpsQr ? 'var(--color-paper-card)' : 'transparent',
-                    color: 'var(--color-ink)',
-                    cursor: 'pointer'
-                  }}
-                >
-                  HTTPS (Voice + Cert)
-                </button>
-              </div>
-            )}
 
             <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 10, flexWrap: 'wrap' }}>
               <button

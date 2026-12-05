@@ -22,6 +22,7 @@ export class VoiceRoomSession {
   private peers: Map<string, VoicePeer> = new Map();
   private participants: Map<string, VoiceParticipant> = new Map();
   private isMuted = false;
+  private speakerMode = true;
   private listener: VoiceRoomListener;
 
   constructor(
@@ -159,6 +160,7 @@ export class VoiceRoomSession {
     if (this.localStream) {
       peer.setLocalStream(this.localStream);
     }
+    void peer.setSpeakerMode(this.speakerMode);
 
     this.peers.set(targetPeerId, peer);
 
@@ -185,6 +187,11 @@ export class VoiceRoomSession {
     } else if (signal.type === 'candidate' && signal.candidate) {
       await peer.handleCandidate(signal.candidate);
     }
+  }
+
+  public async setSpeakerMode(speaker: boolean): Promise<void> {
+    this.speakerMode = speaker;
+    await Promise.all(Array.from(this.peers.values()).map((peer) => peer.setSpeakerMode(speaker)));
   }
 
   public getRoomInfo(): VoiceRoomInfo {

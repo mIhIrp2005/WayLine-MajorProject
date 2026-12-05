@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { PhoneOff, Mic, MicOff, Radio, Volume2, LogOut } from 'lucide-react';
+import { PhoneOff, Mic, MicOff, Radio, Volume2, Volume1, LogOut } from 'lucide-react';
 import { voiceManager } from '../../services/voice/voiceManager';
 import { ActiveCallSession, VoiceRoomInfo } from '../../services/voice/voiceTypes';
 
@@ -9,11 +9,13 @@ export const FloatingCallBar: React.FC = () => {
     voiceManager.activeRoom ? voiceManager.activeRoom.getRoomInfo() : null
   );
   const [callDuration, setCallDuration] = useState(0);
+  const [isSpeaker, setIsSpeaker] = useState(voiceManager.isSpeakerMode);
 
   useEffect(() => {
     const unsub = voiceManager.subscribe(() => {
       setActiveCall(voiceManager.activeCall ? { ...voiceManager.activeCall } : null);
       setActiveRoomInfo(voiceManager.activeRoom ? voiceManager.activeRoom.getRoomInfo() : null);
+      setIsSpeaker(voiceManager.isSpeakerMode);
     });
 
     return () => unsub();
@@ -46,6 +48,32 @@ export const FloatingCallBar: React.FC = () => {
   if (!isInCall && !isInRoom) {
     return null;
   }
+
+  const speakerButton = (
+    <button
+      type="button"
+      onClick={() => voiceManager.toggleSpeakerMode()}
+      style={{
+        background: isSpeaker ? '#2563EB' : '#4A5568',
+        color: '#fff',
+        border: `1px solid ${isSpeaker ? '#60A5FA' : '#718096'}`,
+        borderRadius: 18,
+        height: 36,
+        padding: '0 10px',
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 5,
+        fontSize: 11,
+        fontWeight: 700,
+        cursor: 'pointer'
+      }}
+      title={isSpeaker ? 'Speaker ON — tap to switch to normal call mode' : 'Normal call mode — tap to switch to speaker'}
+    >
+      {isSpeaker ? <Volume2 size={15} /> : <Volume1 size={15} />}
+      <span>{isSpeaker ? 'Speaker' : 'Normal'}</span>
+    </button>
+  );
 
   // Active 1-to-1 Call bar
   if (isInCall && activeCall) {
@@ -103,6 +131,8 @@ export const FloatingCallBar: React.FC = () => {
               <span style={{ color: isMuted ? '#FF4D4D' : '#4CAF50' }}>
                 {isMuted ? 'Muted' : 'Mic Active'}
               </span>
+              <span>•</span>
+              <span>{isSpeaker ? 'Speaker' : 'Normal'}</span>
             </div>
           </div>
         </div>
@@ -126,6 +156,7 @@ export const FloatingCallBar: React.FC = () => {
               Enable Audio
             </button>
           )}
+          {speakerButton}
           <button
             onClick={() => voiceManager.toggleMute()}
             style={{
@@ -223,6 +254,8 @@ export const FloatingCallBar: React.FC = () => {
               <span>{participantCount} in room</span>
               <span>•</span>
               <span style={{ color: '#34D399' }}>Mesh Active</span>
+              <span>•</span>
+              <span>{isSpeaker ? 'Speaker' : 'Normal'}</span>
             </div>
           </div>
         </div>
@@ -246,6 +279,7 @@ export const FloatingCallBar: React.FC = () => {
               Enable Audio
             </button>
           )}
+          {speakerButton}
           <button
             onClick={() => voiceManager.toggleMute()}
             style={{

@@ -18,6 +18,7 @@ import { EmergencyCategory, GeoLocationData, LocalIdentity } from '../types';
 import { protocol } from '../services/protocol';
 import { storage } from '../services/storage';
 import { transport } from '../services/transport';
+import { watchPrecisionLocation, acquireBestFix, selectBestLocation, parseCoordinatesInput, setBaseAnchorLocation } from '../services/geolocation';
 
 interface SosModalProps {
   isOpen: boolean;
@@ -56,8 +57,31 @@ export const SosModal: React.FC<SosModalProps> = ({
       return;
     }
 
-    // Auto-fetch location immediately when modal opens
-    handleFetchLocation();
+    // Seed with best known local/anchor fix immediately so 10s auto-dispatch never fires blind
+    const initialBest = selectBestLocation(null);
+    if (initialBest) {
+      setLocation(initialBest);
+    }
+
+    // Continuously refine hardware GPS while the SOS dialog is open so auto-dispatch gets the sharpest fix
+    setLocationLoading(!initialBest);
+    setLocationError(null);
+    const stopGpsWatch = watchPrecisionLocation(
+      (loc) => {
+        setLocation(loc);
+        setLocationLoading(false);
+        setLocationError(null);
+        if (loc.source === 'GNSS' && loc.accuracy <= 25) {
+          transport.publishGeoAnchor(loc);
+        }
+      },
+      (errMsg) => {
+        if (!selectBestLocation(null)) {
+          setLocationError(`GPS unavailable (${errMsg}). Paste coordinates / Maps link or landmark below.`);
+        }
+        setLocationLoading(false);
+      }
+    );
 
     setCountdown(10);
     setAutoSubmitActive(true);
@@ -73,6 +97,7 @@ export const SosModal: React.FC<SosModalProps> = ({
     }, 1000);
 
     return () => {
+      stopGpsWatch();
       if (autoSubmitTimerRef.current) clearInterval(autoSubmitTimerRef.current);
     };
   }, [isOpen]);
@@ -112,59 +137,35 @@ export const SosModal: React.FC<SosModalProps> = ({
     { key: 'GENERAL', label: 'General Emergency', icon: <Flame size={18} />, color: '#5E635C' }
   ];
 
-  const handleFetchLocation = () => {
-    if (!window.isSecureContext && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-      setLocationLoading(false);
-      setLocationError('Mobile browsers block hardware GPS over plain LAN HTTP. Type your location/landmark below, or enable chrome://flags/#unsafely-treat-insecure-origin-as-secure.');
-      return;
-    }
-
-    if (!navigator.geolocation) {
-      setLocationError('Geolocation is not supported by this browser.');
-      return;
-    }
-
+  const handleFetchLocation = async () => {
     setLocationLoading(true);
     setLocationError(null);
-
-    // Fast-fallback geolocation:
-    // Attempt high accuracy first (quick 4s timeout). If mobile GPS times out or throws,
-    // fallback immediately to standard cell/Wi-Fi/cached location (10s timeout).
-    const onLocationSuccess = (pos: GeolocationPosition) => {
-      setLocation({
-        latitude: Number(pos.coords.latitude.toFixed(6)),
-        longitude: Number(pos.coords.longitude.toFixed(6)),
-        accuracy: Math.round(pos.coords.accuracy),
-        timestamp: pos.timestamp
+    try {
+      const best = await acquireBestFix({
+        maxWaitMs: 6000,
+        targetAccuracyMeters: 10,
+        onProgress: (loc) => setLocation(loc)
       });
+      setLocation(best);
+    } catch (err: any) {
+      setLocationError(err.message || 'GPS unavailable. Enter your location or landmark below.');
+    } finally {
       setLocationLoading(false);
-      setLocationError(null);
-    };
-
-    const tryLowAccuracyFallback = () => {
-      navigator.geolocation.getCurrentPosition(
-        onLocationSuccess,
-        (fallbackErr) => {
-          setLocationError(`GPS unavailable (${fallbackErr.message}). Enter your location or landmark below.`);
-          setLocationLoading(false);
-        },
-        { timeout: 10000, enableHighAccuracy: false, maximumAge: 120000 }
-      );
-    };
-
-    navigator.geolocation.getCurrentPosition(
-      onLocationSuccess,
-      () => {
-        // High accuracy failed or timed out; try low accuracy/cached
-        tryLowAccuracyFallback();
-      },
-      { timeout: 4000, enableHighAccuracy: true, maximumAge: 30000 }
-    );
+    }
   };
 
   const triggerSosDispatch = async () => {
     setSubmitting(true);
     try {
+      const parsedManual = parseCoordinatesInput(manualLocation);
+      let resolvedLocation: GeoLocationData | undefined = includeLocation
+        ? (selectBestLocation(location || null) || location)
+        : undefined;
+
+      if (includeLocation && parsedManual) {
+        resolvedLocation = setBaseAnchorLocation(parsedManual.latitude, parsedManual.longitude);
+      }
+
       const fullDescription = [
         description.trim() || `Urgent ${category} assistance requested.`,
         manualLocation.trim() ? `[Location Note: ${manualLocation.trim()}]` : ''
@@ -174,10 +175,17 @@ export const SosModal: React.FC<SosModalProps> = ({
         identity,
         category,
         fullDescription,
-        includeLocation ? location : undefined
+        resolvedLocation
       );
 
-      // 1. Save in IndexedDB locally first
+      // 1. Pre-sign with ECDSA key if ready, persist signed rawPacket in IndexedDB, then transmit
+      try {
+        const keys = await storage.getCryptoKeys();
+        if (keys?.signingPair?.privateKey) {
+          await protocol.signPacket(packet, keys.signingPair.privateKey);
+        }
+      } catch {}
+      incident.rawPacket = packet;
       await storage.saveIncident(incident);
 
       // 2. Transmit to real connected peers
@@ -403,9 +411,28 @@ export const SosModal: React.FC<SosModalProps> = ({
           </div>
 
           {location && (
-            <div style={{ marginTop: 8, fontSize: '0.78rem', fontFamily: 'var(--font-mono)', color: 'var(--color-green)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 5 }}>
+            <div style={{
+              marginTop: 8,
+              fontSize: '0.78rem',
+              fontFamily: 'var(--font-mono)',
+              color: location.source === 'COARSE_IP' ? '#D97706' : 'var(--color-green)',
+              fontWeight: 700,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 5,
+              flexWrap: 'wrap'
+            }}>
               <Check size={13} />
-              <span>Lat: {location.latitude}, Lng: {location.longitude} (±{location.accuracy}m)</span>
+              <span>
+                Lat: {location.latitude}, Lng: {location.longitude} (±{location.accuracy}m
+                {location.source === 'BASE_ANCHOR' ? ' • Base Pin' : location.source === 'MESH_ANCHOR' ? ' • Mesh Phone GPS' : location.source === 'COARSE_IP' ? ' • Coarse IP Estimate' : ' • GNSS'})
+              </span>
+            </div>
+          )}
+
+          {location?.source === 'COARSE_IP' && (
+            <div style={{ marginTop: 4, fontSize: '0.72rem', color: '#B45309', lineHeight: 1.3 }}>
+              Host has no hardware GPS — IP estimate may be several km off. Connect a phone with GPS or paste exact coords / Maps link below.
             </div>
           )}
 
@@ -415,20 +442,33 @@ export const SosModal: React.FC<SosModalProps> = ({
             </div>
           )}
 
-          {/* Manual Landmark input when GPS is blocked or phone is indoors */}
+          {/* Manual Landmark / Coords / Maps URL fallback */}
           <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px dashed var(--color-border)' }}>
             <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, marginBottom: 4, color: 'var(--color-ink-muted)' }}>
-              MANUAL LANDMARK / FLOOR / ROOM (RECOMMENDED IF GPS FAILS):
+              LANDMARK OR EXACT COORDS / GOOGLE MAPS LINK (AUTO-PARSED):
             </label>
             <input
               type="text"
               value={manualLocation}
               onFocus={cancelAutoSubmit}
               onChange={(e) => {
-                setManualLocation(e.target.value);
+                const val = e.target.value;
+                setManualLocation(val);
+                const parsed = parseCoordinatesInput(val);
+                if (parsed) {
+                  setLocation({
+                    latitude: parsed.latitude,
+                    longitude: parsed.longitude,
+                    accuracy: 5,
+                    timestamp: Date.now(),
+                    fixQuality: 'HIGH',
+                    source: 'BASE_ANCHOR'
+                  });
+                  setLocationError(null);
+                }
                 cancelAutoSubmit();
               }}
-              placeholder="e.g. 2nd floor front room, next to red water tank..."
+              placeholder="e.g. 2nd floor front room OR 28.6139, 77.2090 OR Maps URL"
               style={{
                 width: '100%',
                 padding: '6px 10px',

@@ -367,6 +367,49 @@ class WaylineStorage {
     }
   }
 
+  // --- Outbox Pending Incidents (Offline SOS recovery) ---
+  async getPendingOutboxIncidents(): Promise<EmergencyIncident[]> {
+    try {
+      const db = await this.getDB();
+      return new Promise((resolve) => {
+        const tx = db.transaction('incidents', 'readonly');
+        const store = tx.objectStore('incidents');
+        const req = store.getAll();
+        req.onsuccess = () => {
+          const pending = ((req.result as EmergencyIncident[]) || []).filter(
+            inc => inc.isLocal && (inc.deliveryStatus === 'SAVED_LOCALLY' || inc.deliveryStatus === 'QUEUED')
+          );
+          resolve(pending);
+        };
+        req.onerror = () => resolve([]);
+      });
+    } catch {
+      return [];
+    }
+  }
+
+  async updateIncidentDeliveryStatus(id: string, deliveryStatus: EmergencyIncident['deliveryStatus']): Promise<void> {
+    try {
+      const db = await this.getDB();
+      return new Promise((resolve) => {
+        const tx = db.transaction('incidents', 'readwrite');
+        const store = tx.objectStore('incidents');
+        const getReq = store.get(id);
+        getReq.onsuccess = () => {
+          if (getReq.result) {
+            const inc = getReq.result as EmergencyIncident;
+            inc.deliveryStatus = deliveryStatus;
+            store.put(inc);
+          }
+        };
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+    } catch {
+      // Safe fallback
+    }
+  }
+
   // --- Clear / Reset ---
   async clearAllData(): Promise<void> {
     const db = await this.getDB();

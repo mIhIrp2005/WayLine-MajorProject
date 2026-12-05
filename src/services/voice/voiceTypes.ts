@@ -48,6 +48,7 @@ export interface ActiveCallSession {
   endedAt?: number;
   isMuted: boolean;
   isRemoteMuted: boolean;
+  isSpeaker?: boolean;
   isSpeaking: boolean;
   remoteSpeaking: boolean;
   audioLevel: number;

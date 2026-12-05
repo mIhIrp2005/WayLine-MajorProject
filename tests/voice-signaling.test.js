@@ -1,7 +1,9 @@
 // Verification and regression tests for WAYLINE Voice Communication System
 // Tests real WebSocket signaling for 1-on-1 calls, group voice rooms, and mesh limits
 import assert from 'node:assert';
+import fs from 'node:fs';
 import { spawn } from 'node:child_process';
+import ts from 'typescript';
 import { WebSocket } from 'ws';
 
 const TEST_PORT = 8791;
@@ -275,6 +277,53 @@ async function run() {
     const offlineReject = await clientA.waitForMessage(m => m.type === 'VOICE_CALL_REJECT' && m.callId === 'call_offline_check');
     assert.strictEqual(offlineReject.reason, 'offline');
     console.log('✓ Unreachable peer invite rejected immediately with offline reason');
+
+    // --- TEST 6: Speaker / Normal Call Audio Output Routing ---
+    const peerTs = fs.readFileSync(new URL('../src/services/voice/voicePeer.ts', import.meta.url), 'utf8')
+      .replace("import { AudioLevelMonitor } from './voiceDiagnostics';", 'class AudioLevelMonitor { start() {} stop() {} }');
+    const peerJs = ts.transpileModule(peerTs, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
+    const { VoicePeer } = await import(`data:text/javascript;base64,${Buffer.from(peerJs).toString('base64')}`);
+
+    const sinkCalls = [];
+    const fakeAudio = {
+      volume: 1.0,
+      setSinkId: async (id) => { sinkCalls.push(id); }
+    };
+    const origNav = globalThis.navigator;
+    globalThis.RTCPeerConnection = class { close() {} };
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: {
+        mediaDevices: {
+          enumerateDevices: async () => [
+            { kind: 'audiooutput', deviceId: 'spk_1', label: 'Speakerphone' },
+            { kind: 'audiooutput', deviceId: 'ear_1', label: 'Phone Earpiece' }
+          ]
+        }
+      }
+    });
+
+    const testPeer = new VoicePeer('p1', 'Peer 1', { onSignal: () => {}, onConnectionStateChange: () => {} });
+    testPeer.audioElement = fakeAudio;
+    assert.strictEqual(testPeer.speakerMode, true, 'Calls must start in speaker mode');
+
+    await testPeer.setSpeakerMode(false);
+    assert.strictEqual(sinkCalls.at(-1), 'ear_1', 'Normal call mode must route to earpiece sink when available');
+    assert.strictEqual(fakeAudio.volume, 1.0, 'Volume stays 1.0 when earpiece hardware sink switches');
+
+    await testPeer.setSpeakerMode(true);
+    assert.strictEqual(sinkCalls.at(-1), 'spk_1', 'Speaker mode must route back to speakerphone sink');
+    assert.strictEqual(fakeAudio.volume, 1.0);
+
+    // Fallback when browser hides earpiece device from enumerateDevices
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { mediaDevices: { enumerateDevices: async () => [{ kind: 'audiooutput', deviceId: 'default', label: 'Default' }] } }
+    });
+    await testPeer.setSpeakerMode(false);
+    assert.strictEqual(fakeAudio.volume, 0.35, 'Normal call mode must attenuate volume when browser hides earpiece sink');
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: origNav });
+    console.log('✓ Speaker mode default & switch-to-normal call routing verified');
 
     // Close clients
     clientA.close();

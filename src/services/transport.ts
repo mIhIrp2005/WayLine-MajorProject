@@ -1,7 +1,8 @@
-import { WaylinePacket, DiscoveredPeer, TransportState, LocalIdentity, StoredMessage, EmergencyIncident } from '../types';
+import { WaylinePacket, DiscoveredPeer, TransportState, LocalIdentity, StoredMessage, EmergencyIncident, GeoLocationData } from '../types';
 import { storage } from './storage';
 import { protocol } from './protocol';
 import { matchesBlindedRecipient } from './crypto';
+import { recordMeshPeerAnchor, selectBestLocation } from './geolocation';
 import { WebRTCTransportManager } from './transports/webrtcTransport';
 import { voiceSignaling } from './voice/voiceSignaling';
 import { voiceManager } from './voice/voiceManager';
@@ -201,26 +202,35 @@ class WaylineTransportService {
     try {
       this.socket = new WebSocket(wsUrl);
 
-      this.socket.onopen = () => {
+      this.socket.onopen = async () => {
         this.state.isCompanionConnected = true;
         this.state.activeTransport = 'UDP Local Wi-Fi Mesh Adapter';
         this.state.isScanning = true;
         this.state.lastError = null;
         console.log(`[Transport] Connected to WAYLINE companion at ${host}:${port} (${proto})`);
-        
-        if (this.identity) {
-          this.socket?.send(JSON.stringify({
+
+        if (!this.identity) {
+          this.identity = await storage.getOrCreateIdentity();
+        }
+        await protocol.hydrateFromStorage();
+        const knownPacketIds = await storage.getRecentSeenPackets(500);
+
+        if (this.identity && this.socket?.readyState === WebSocket.OPEN) {
+          this.socket.send(JSON.stringify({
             type: 'CLIENT_REGISTER',
             nodeId: this.identity.nodeId,
-            nodeName: this.identity.nodeName
+            nodeName: this.identity.nodeName,
+            knownPacketIds
           }));
         }
 
         // Refresh voice rooms list on companion connection
         voiceManager.refreshRoomsList();
 
-        // Automatically flush pending outbox messages over newly available transport
+        // Automatically flush pending outbox, share active SOS alerts & request nearby GNSS anchors
         this.flushOutboxQueue();
+        this.syncActiveAlertsToMesh(true);
+        this.requestPeerGeoAnchors();
 
         this.notify();
       };
@@ -279,11 +289,19 @@ class WaylineTransportService {
       this.state.peerCount = this.peers.filter(p => p.status === 'CONNECTED').length;
       this.notify();
     } else if (data.type === 'PEERS_UPDATED') {
+      const prevConnectedIds = new Set(this.peers.filter(p => p.status === 'CONNECTED').map(p => p.id));
       this.peers = data.peers || [];
       this.updatePeersFromTransports();
       // Persist peers to IndexedDB
       for (const peer of this.peers) {
         await storage.savePeer(peer);
+      }
+      const hasNewConnectedPeer = this.peers.some(p => p.status === 'CONNECTED' && !prevConnectedIds.has(p.id));
+      if (hasNewConnectedPeer) {
+        this.flushOutboxQueue();
+        this.requestHistorySync();
+        this.syncActiveAlertsToMesh();
+        this.requestPeerGeoAnchors();
       }
       this.notify();
     } else if (data.type === 'SIGNALING') {
@@ -300,16 +318,24 @@ class WaylineTransportService {
       });
     } else if (data.type === 'PACKET_RECEIVED') {
       await this.processReceivedPacket(data.packet);
+    } else if (data.type === 'HISTORY_SYNC_BATCH' && Array.isArray(data.packets)) {
+      for (const pkt of data.packets) {
+        await this.processReceivedPacket(pkt, true);
+      }
     } else if (data.type === 'SEND_RESULT') {
       const { packetId, transmittedCount } = data;
       const status: StoredMessage['status'] = transmittedCount > 0 ? 'TRANSMITTED' : 'SAVED_LOCALLY';
       await storage.updateMessageStatus(packetId, status);
+      if (typeof packetId === 'string' && packetId.startsWith('sos_')) {
+        await storage.updateIncidentDeliveryStatus(packetId, transmittedCount > 0 ? 'TRANSMITTED' : 'SAVED_LOCALLY');
+      }
       this.notify();
     }
   }
 
   // Merge direct WebRTC peers with daemon LAN peers
   public updatePeersFromTransports() {
+    const prevDirectCount = this.peers.filter(p => p.transport === 'DIRECT' && p.status === 'CONNECTED').length;
     const directPeers = this.webrtc.getConnectedPeers();
     const existingIds = new Set(this.peers.map(p => p.id));
     
@@ -319,11 +345,16 @@ class WaylineTransportService {
       }
     }
     this.state.peerCount = this.peers.filter(p => p.status === 'CONNECTED').length;
+    if (directPeers.length > prevDirectCount) {
+      this.flushOutboxQueue();
+      this.syncActiveAlertsToMesh();
+      this.requestPeerGeoAnchors();
+    }
     this.notify();
   }
 
   // Handle packet received from any transport (WebSocket, WebRTC, Acoustic)
-  public async processReceivedPacket(packet: WaylinePacket): Promise<boolean> {
+  public async processReceivedPacket(packet: WaylinePacket, isHistoryReplay: boolean = false): Promise<boolean> {
     if (!protocol.validatePacket(packet)) return false;
     if (this.identity && packet.senderId === this.identity.nodeId) return false; // Ignore own echoes
     if (protocol.isDuplicate(packet.id)) return false; // Deduplication drop
@@ -368,8 +399,8 @@ class WaylineTransportService {
         };
         await storage.saveMessage(stored);
 
-        // Automatically send ACK back to sender
-        if (this.identity) {
+        // Automatically send ACK back to sender (skip during batch history replay)
+        if (this.identity && !isHistoryReplay) {
           const ackPacket = protocol.createAckPacket(this.identity, packet);
           this.sendPacket(ackPacket);
         }
@@ -387,12 +418,13 @@ class WaylineTransportService {
         status: 'ACTIVE',
         isLocal: false,
         deliveryStatus: 'TRANSMITTED',
-        hopCount: packet.hopCount ?? 0
+        hopCount: packet.hopCount ?? 0,
+        rawPacket: packet
       };
       await storage.saveIncident(incident);
 
-      // Automatically send ACK for emergency reception
-      if (this.identity) {
+      // Automatically send ACK for emergency reception (skip during batch history replay)
+      if (this.identity && !isHistoryReplay) {
         const ackPacket = protocol.createAckPacket(this.identity, packet);
         this.sendPacket(ackPacket);
       }
@@ -410,11 +442,26 @@ class WaylineTransportService {
         await storage.updateIncidentStatus(incidentId, status);
         this.notify();
       }
+    } else if (packet.type === 'GEO_ANCHOR') {
+      const loc = packet.payload?.location as GeoLocationData | undefined;
+      // Record neighbor GNSS/Base anchor weighted by live WebRTC RTT & cluster consensus
+      if (loc && typeof loc.latitude === 'number' && typeof loc.longitude === 'number' && (loc.accuracy ?? 999) <= 60 && (packet.hopCount ?? 0) === 0) {
+        const rttMs = await this.webrtc.getPeerRttMs(packet.senderId);
+        recordMeshPeerAnchor(packet.senderId, loc, rttMs, packet.senderName);
+        this.notify();
+      }
+    } else if (packet.type === 'GEO_ANCHOR_REQ' && !isHistoryReplay) {
+      // Reply immediately with sharpest local GNSS/Base fix if available
+      const bestLocal = selectBestLocation(null);
+      if (bestLocal && bestLocal.source !== 'COARSE_IP' && bestLocal.source !== 'MESH_ANCHOR' && bestLocal.accuracy <= 25) {
+        void this.publishGeoAnchor(bestLocal, true);
+      }
     }
 
     // Phone A -> Phone B -> Phone C store-and-forward relay:
-    // If packet has hops remaining and is broadcast or not addressed exclusively to us, forward to other peers!
-    const relayPacket = protocol.prepareRelayPacket(packet);
+    // Forward over WebRTC / companion unless replayed from server history or local geo sync
+    const isLocalGeo = packet.type === 'GEO_ANCHOR' || packet.type === 'GEO_ANCHOR_REQ';
+    const relayPacket = (isHistoryReplay || isLocalGeo) ? null : protocol.prepareRelayPacket(packet);
     if (relayPacket) {
       console.log(`[Transport] Relaying packet [${packet.id}] (hop ${relayPacket.hopCount}/${relayPacket.ttl}) across connected peers`);
       this.webrtc.broadcastPacket(relayPacket);
@@ -426,23 +473,142 @@ class WaylineTransportService {
     return true;
   }
 
-  // Automatic Outbox Scheduler: Flush pending/saved messages when transport is ready
+  private lastGeoAnchorBroadcast = 0;
+  private lastActiveAlertSyncAt = 0;
+
+  // Replay all still-ACTIVE SOS alerts when late devices join the network or server restarted
+  public async syncActiveAlertsToMesh(force: boolean = false): Promise<void> {
+    const cooldown = force ? 2000 : 8000;
+    if (Date.now() - this.lastActiveAlertSyncAt < cooldown) return;
+
+    const hasWs = Boolean(this.socket && this.socket.readyState === WebSocket.OPEN);
+    const hasWebRtc = this.webrtc.getConnectedPeers().length > 0;
+    if (!hasWs && !hasWebRtc) return;
+
+    this.lastActiveAlertSyncAt = Date.now();
+    try {
+      const incidents = await storage.getAllIncidents();
+      const activeRecent = incidents.filter(
+        (inc) => inc.status === 'ACTIVE' && Date.now() - inc.timestamp < 86400000
+      );
+      for (const inc of activeRecent) {
+        let pkt: WaylinePacket | undefined = inc.rawPacket;
+        if (!pkt && inc.isLocal) {
+          pkt = {
+            version: 1,
+            id: inc.id,
+            type: 'SOS',
+            senderId: inc.senderId,
+            senderName: inc.senderName,
+            recipientId: '*',
+            timestamp: inc.timestamp,
+            ttl: 4,
+            hopCount: 0,
+            payload: { category: inc.category, description: inc.description, location: inc.location },
+            senderPubKey: this.identity?.publicKey,
+            ecdhPubKey: this.identity?.ecdhPublicKey
+          };
+          const keys = await storage.getCryptoKeys();
+          if (keys?.signingPair?.privateKey) {
+            await protocol.signPacket(pkt, keys.signingPair.privateKey);
+          } else {
+            pkt.signature = protocol.calculateChecksum(pkt);
+          }
+        }
+        if (!pkt) continue;
+        this.webrtc.broadcastPacket(pkt);
+        if (this.socket && this.socket.readyState === WebSocket.OPEN) {
+          this.socket.send(JSON.stringify({ type: 'SEND_PACKET', packet: pkt }));
+        }
+      }
+    } catch (e: any) {
+      console.warn('[Transport] Active alert sync warning:', e.message);
+    }
+  }
+
+  private lastGeoReqAt = 0;
+
+  public async requestPeerGeoAnchors(force: boolean = false): Promise<void> {
+    if (!this.identity) return;
+    if (Date.now() - this.lastGeoReqAt < (force ? 4000 : 12000)) return;
+    if ((!this.socket || this.socket.readyState !== WebSocket.OPEN) && this.webrtc.getConnectedPeers().length === 0) return;
+
+    this.lastGeoReqAt = Date.now();
+    const packet = protocol.createGeoAnchorRequestPacket(this.identity);
+    await this.sendPacket(packet);
+  }
+
+  public async publishGeoAnchor(location: GeoLocationData, force: boolean = false): Promise<void> {
+    if (!this.identity) return;
+    if (location.source === 'COARSE_IP' || location.source === 'MESH_ANCHOR' || (location.accuracy ?? 999) > 25) return;
+    if (Date.now() - this.lastGeoAnchorBroadcast < (force ? 5000 : 45000)) return;
+    if ((!this.socket || this.socket.readyState !== WebSocket.OPEN) && this.webrtc.getConnectedPeers().length === 0) return;
+
+    this.lastGeoAnchorBroadcast = Date.now();
+    const packet = protocol.createGeoAnchorPacket(this.identity, location);
+    await this.sendPacket(packet);
+  }
+
+  public async requestHistorySync(): Promise<void> {
+    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) return;
+    await protocol.hydrateFromStorage();
+    const knownPacketIds = await storage.getRecentSeenPackets(500);
+    this.socket.send(JSON.stringify({
+      type: 'SYNC_HISTORY_REQUEST',
+      knownPacketIds
+    }));
+  }
+
+  // Automatic Outbox Scheduler: Flush pending/saved messages & SOS alerts when transport is ready
   private isFlushingOutbox = false;
   public async flushOutboxQueue(): Promise<void> {
     if (this.isFlushingOutbox) return;
-    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) return;
+    const hasWs = Boolean(this.socket && this.socket.readyState === WebSocket.OPEN);
+    const hasWebRtc = this.webrtc.getConnectedPeers().length > 0;
+    if (!hasWs && !hasWebRtc) return;
 
     this.isFlushingOutbox = true;
     try {
-      const pending = await storage.getPendingOutboxMessages();
-      if (pending.length === 0) return;
+      const [pendingMsgs, pendingIncidents] = await Promise.all([
+        storage.getPendingOutboxMessages(),
+        storage.getPendingOutboxIncidents()
+      ]);
 
-      console.log(`[Transport] Flushing outbox queue: ${pending.length} pending messages...`);
+      // Flush offline SOS alerts first (highest priority)
+      for (const inc of pendingIncidents) {
+        if ((!this.socket || this.socket.readyState !== WebSocket.OPEN) && this.webrtc.getConnectedPeers().length === 0) break;
+        if (Date.now() - inc.timestamp > 86400000) {
+          await storage.updateIncidentDeliveryStatus(inc.id, 'TRANSMITTED');
+          continue;
+        }
+        const packet: WaylinePacket = {
+          version: 1,
+          id: inc.id,
+          type: 'SOS',
+          senderId: inc.senderId,
+          senderName: inc.senderName,
+          recipientId: '*',
+          timestamp: inc.timestamp,
+          ttl: 4,
+          hopCount: inc.hopCount || 0,
+          payload: {
+            category: inc.category,
+            description: inc.description,
+            location: inc.location
+          },
+          senderPubKey: this.identity?.publicKey,
+          ecdhPubKey: this.identity?.ecdhPublicKey
+        };
+        await this.sendPacket(packet);
+        await new Promise(r => setTimeout(r, 60));
+      }
 
-      // Stream up to 10 messages per batch with delay to avoid flooding
-      const batch = pending.slice(0, 10);
-      for (const msg of batch) {
-        if (!this.socket || this.socket.readyState !== WebSocket.OPEN) break;
+      if (pendingMsgs.length > 0) {
+        console.log(`[Transport] Flushing outbox queue: ${pendingMsgs.length} pending messages...`);
+      }
+
+      for (const msg of pendingMsgs) {
+        if ((!this.socket || this.socket.readyState !== WebSocket.OPEN) && this.webrtc.getConnectedPeers().length === 0) break;
 
         // Skip messages older than 24 hours (expired)
         if (Date.now() - msg.timestamp > 86400000) {
@@ -460,16 +626,12 @@ class WaylineTransportService {
           timestamp: msg.timestamp,
           ttl: msg.ttl,
           hopCount: msg.hopCount,
-          payload: { content: msg.content }
+          payload: { content: msg.content },
+          senderPubKey: this.identity?.publicKey,
+          ecdhPubKey: this.identity?.ecdhPublicKey
         };
-        packet.signature = protocol.calculateChecksum(packet);
 
-        this.socket.send(JSON.stringify({
-          type: 'SEND_PACKET',
-          packet
-        }));
-
-        // Bounded delay between sends
+        await this.sendPacket(packet);
         await new Promise(r => setTimeout(r, 60));
       }
     } catch (e: any) {
@@ -510,10 +672,16 @@ class WaylineTransportService {
 
     if (transmittedCount > 0) {
       await storage.updateMessageStatus(packet.id, 'TRANSMITTED');
+      if (packet.type === 'SOS') {
+        await storage.updateIncidentDeliveryStatus(packet.id, 'TRANSMITTED');
+      }
     } else {
       // No active transports online - message safely preserved in local outbox
       console.log(`[Transport] All transports offline. Packet [${packet.id}] queued locally.`);
       await storage.updateMessageStatus(packet.id, 'SAVED_LOCALLY');
+      if (packet.type === 'SOS') {
+        await storage.updateIncidentDeliveryStatus(packet.id, 'SAVED_LOCALLY');
+      }
     }
     this.notify();
   }

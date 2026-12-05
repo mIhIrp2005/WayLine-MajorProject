@@ -286,4 +286,19 @@ export class WebRTCTransportManager {
 
     await peer.pc.setRemoteDescription(new RTCSessionDescription({ type: 'answer', sdp: payload.sdp }));
   }
+
+  // Query live WebRTC candidate-pair RTT in milliseconds to weight physically closer peers higher
+  public async getPeerRttMs(peerId: string): Promise<number | undefined> {
+    const peer = this.peers.get(peerId);
+    if (!peer || typeof peer.pc.getStats !== 'function') return undefined;
+    try {
+      const stats = await peer.pc.getStats();
+      for (const report of stats.values()) {
+        if (report.type === 'candidate-pair' && report.state === 'succeeded' && typeof report.currentRoundTripTime === 'number') {
+          return Math.max(1, Math.round(report.currentRoundTripTime * 1000));
+        }
+      }
+    } catch {}
+    return undefined;
+  }
 }

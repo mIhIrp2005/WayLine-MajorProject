@@ -5,7 +5,9 @@ import { EmergencyIncident, GeoLocationData } from '../types';
 
 export interface DirectionData {
   distanceMeters?: number;
+  distanceExactMeters?: number;
   distanceFormatted?: string;
+  precisionDistance?: string;
   bearingDegrees?: number;
   cardinal?: string;
   arrow: string;
@@ -27,9 +29,9 @@ const CARDINALS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW',
 const ARROWS = ['↑', '↗', '↗', '→', '→', '↘', '↘', '↓', '↓', '↙', '↙', '←', '←', '↖', '↖', '↑'] as const;
 
 /**
- * Calculates Haversine distance in meters between two geographical points
+ * Calculates sub-meter Haversine distance in meters between two geographical points
  */
-export function calculateDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
+export function calculateDistanceExact(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371e3; // Earth radius in meters
   const toRad = (deg: number) => (deg * Math.PI) / 180;
   const phi1 = toRad(lat1);
@@ -42,7 +44,14 @@ export function calculateDistance(lat1: number, lon1: number, lat2: number, lon2
             Math.sin(deltaLambda / 2) * Math.sin(deltaLambda / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 
-  return Math.round(R * c);
+  return R * c;
+}
+
+/**
+ * Calculates Haversine distance in rounded meters between two geographical points
+ */
+export function calculateDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  return Math.round(calculateDistanceExact(lat1, lon1, lat2, lon2));
 }
 
 /**
@@ -71,8 +80,56 @@ export function calculateBearing(lat1: number, lon1: number, lat2: number, lon2:
  * Formats a metric distance in human-friendly notation (e.g. 45m or 1.2km)
  */
 export function formatDistance(meters: number): string {
-  if (meters < 1000) return `${meters}m`;
+  if (meters < 1000) return `${Math.round(meters)}m`;
   return `${(meters / 1000).toFixed(1)}km`;
+}
+
+/**
+ * High-precision AirTag-style distance readout (e.g. "1.4 m", "18.2 m", "240 m", "1.3 km")
+ */
+export function formatPrecisionDistance(meters: number): string {
+  if (meters < 100) return `${meters.toFixed(1)} m`;
+  if (meters < 1000) return `${Math.round(meters)} m`;
+  return `${(meters / 1000).toFixed(2)} km`;
+}
+
+/**
+ * Shortest-arc signed steering angle (-180..+180) from device heading to target bearing.
+ * Positive = target is to the right; Negative = target is to the left.
+ */
+export function getRelativeSteering(
+  targetBearingDeg: number,
+  deviceHeadingDeg: number | null
+): { relativeDeg: number; isAligned: boolean; guidance: string } {
+  const relRaw = deviceHeadingDeg === null ? targetBearingDeg : targetBearingDeg - deviceHeadingDeg;
+  let relativeDeg = ((relRaw % 360) + 540) % 360 - 180;
+  relativeDeg = Math.round(relativeDeg);
+  const absDeg = Math.abs(relativeDeg);
+  const isAligned = absDeg <= 12;
+
+  let guidance = 'On Course';
+  if (deviceHeadingDeg === null) {
+    guidance = `${Math.round(targetBearingDeg)}° True North`;
+  } else if (isAligned) {
+    guidance = 'Ahead • On Course';
+  } else if (absDeg >= 155) {
+    guidance = 'Behind You';
+  } else if (relativeDeg > 0) {
+    guidance = `Turn Right ${absDeg}°`;
+  } else {
+    guidance = `Turn Left ${absDeg}°`;
+  }
+
+  return { relativeDeg, isAligned, guidance };
+}
+
+/**
+ * Circular exponential smoothing across the 0°/360° compass boundary.
+ */
+export function smoothHeadingDegrees(prevDeg: number | null, nextDeg: number, alpha = 0.28): number {
+  if (prevDeg === null) return ((Math.round(nextDeg) % 360) + 360) % 360;
+  const delta = (((nextDeg - prevDeg) % 360) + 540) % 360 - 180;
+  return ((Math.round(prevDeg + alpha * delta) % 360) + 360) % 360;
 }
 
 /**
@@ -102,12 +159,13 @@ export function getIncidentDirection(
   }
 
   if (userLocation && incident.location) {
-    const dist = calculateDistance(
+    const exactDist = calculateDistanceExact(
       userLocation.latitude,
       userLocation.longitude,
       incident.location.latitude,
       incident.location.longitude
     );
+    const dist = Math.round(exactDist);
     const { degrees, cardinal, arrow } = calculateBearing(
       userLocation.latitude,
       userLocation.longitude,
@@ -117,7 +175,9 @@ export function getIncidentDirection(
 
     return {
       distanceMeters: dist,
+      distanceExactMeters: exactDist,
       distanceFormatted: formatDistance(dist),
+      precisionDistance: formatPrecisionDistance(exactDist),
       bearingDegrees: degrees,
       cardinal,
       arrow,
@@ -128,7 +188,7 @@ export function getIncidentDirection(
   }
 
   return {
-    arrow: isDirectWifi ? '📶' : '📡',
+    arrow: isDirectWifi ? '◉' : '◎',
     wifiProximity,
     isDirectWifi,
     isLocal: false

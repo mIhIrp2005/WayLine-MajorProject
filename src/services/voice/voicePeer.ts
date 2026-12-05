@@ -34,6 +34,7 @@ export class VoicePeer {
   private pendingCandidates: RTCIceCandidateInit[] = [];
   private unlockListener: (() => void) | null = null;
   private isDestroyed = false;
+  private speakerMode = true;
 
   constructor(peerId: string, peerName: string, callbacks: VoicePeerCallbacks) {
     this.peerId = peerId;
@@ -107,7 +108,39 @@ export class VoicePeer {
     }
 
     this.audioElement.srcObject = stream;
+    void this.setSpeakerMode(this.speakerMode);
     this.attemptAudioPlay();
+  }
+
+  // Route audio to loudspeaker (default) or normal/earpiece mode using setSinkId when supported, with volume fallback
+  public async setSpeakerMode(speaker: boolean): Promise<void> {
+    this.speakerMode = speaker;
+    if (!this.audioElement || this.isDestroyed) return;
+
+    const audioEl = this.audioElement as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> };
+    let switchedSink = false;
+
+    if (typeof audioEl.setSinkId === 'function' && typeof navigator !== 'undefined' && navigator.mediaDevices?.enumerateDevices) {
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const outputs = devices.filter((d) => d.kind === 'audiooutput');
+        if (outputs.length > 0) {
+          const target = speaker
+            ? outputs.find((d) => /speaker|loudspeaker/i.test(d.label)) || outputs.find((d) => d.deviceId === 'default')
+            : outputs.find((d) => /earpiece|handset|receiver/i.test(d.label));
+
+          if (target) {
+            await audioEl.setSinkId(target.deviceId);
+            switchedSink = true;
+          }
+        }
+      } catch {
+        // Fallback cleanly when OS hides output sinks or blocks setSinkId
+      }
+    }
+
+    // Attenuate volume for normal handset mode when no separate earpiece hardware sink is exposed by the browser
+    audioEl.volume = speaker || switchedSink ? 1.0 : 0.35;
   }
 
   public attemptAudioPlay() {

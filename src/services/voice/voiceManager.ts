@@ -33,6 +33,7 @@ class VoiceManagerService {
 
   // Hardware & Audio Stream
   public isTestingMic = false;
+  public isSpeakerMode = true; // Calls & rooms start in speaker mode by default
   private localStream: MediaStream | null = null;
   private localAudioMeter: AudioLevelMonitor | null = null;
   private toneSynth: VoiceToneSynthesizer = new VoiceToneSynthesizer();
@@ -156,6 +157,7 @@ class VoiceManagerService {
       throw new Error('Another call or voice room is currently active.');
     }
     this.isTestingMic = false;
+    this.isSpeakerMode = true;
 
     const callId = `call_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     this.activeCall = {
@@ -167,6 +169,7 @@ class VoiceManagerService {
       startedAt: Date.now(),
       isMuted: false,
       isRemoteMuted: false,
+      isSpeaker: true,
       isSpeaking: false,
       remoteSpeaking: false,
       audioLevel: 0,
@@ -208,6 +211,7 @@ class VoiceManagerService {
       });
 
       this.callPeer.setLocalStream(stream);
+      void this.callPeer.setSpeakerMode(this.isSpeakerMode);
 
       // 4. Send call invite to remote peer
       voiceSignaling.send({
@@ -275,6 +279,7 @@ class VoiceManagerService {
       });
 
       this.callPeer.setLocalStream(stream);
+      void this.callPeer.setSpeakerMode(this.isSpeakerMode);
 
       voiceSignaling.send({
         type: 'VOICE_CALL_ACCEPT',
@@ -323,6 +328,21 @@ class VoiceManagerService {
     this.cleanupCall(true);
     this.activeCall = null;
     this.notify();
+  }
+
+  public toggleSpeakerMode(): boolean {
+    this.isSpeakerMode = !this.isSpeakerMode;
+    if (this.activeCall) {
+      this.activeCall.isSpeaker = this.isSpeakerMode;
+    }
+    if (this.callPeer) {
+      void this.callPeer.setSpeakerMode(this.isSpeakerMode);
+    }
+    if (this.activeRoom) {
+      void this.activeRoom.setSpeakerMode(this.isSpeakerMode);
+    }
+    this.notify();
+    return this.isSpeakerMode;
   }
 
   public toggleMute(): boolean {
@@ -420,6 +440,7 @@ class VoiceManagerService {
     if (this.activeRoom) {
       throw new Error('Leave current room first.');
     }
+    this.isSpeakerMode = true;
 
     const roomId = `room_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     
@@ -465,6 +486,7 @@ class VoiceManagerService {
     if (this.activeRoom) {
       throw new Error('Leave current room first.');
     }
+    this.isSpeakerMode = true;
 
     let stream: MediaStream | null = null;
     try {
@@ -540,6 +562,7 @@ class VoiceManagerService {
           return;
         }
         this.activeCall = null;
+        this.isSpeakerMode = true;
 
         this.activeCall = {
           callId,
@@ -550,6 +573,7 @@ class VoiceManagerService {
           startedAt: Date.now(),
           isMuted: false,
           isRemoteMuted: false,
+          isSpeaker: true,
           isSpeaking: false,
           remoteSpeaking: false,
           audioLevel: 0,

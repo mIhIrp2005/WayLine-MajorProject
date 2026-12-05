@@ -105,6 +105,77 @@ const clientSockets = new Set();   // Set of browser UI clients
 const registeredClients = new Map(); // ws -> { ws, nodeId, nodeName, ip, lastSeen }
 const seenPackets = new Set();
 
+// Mesh packet replay buffer so offline/reconnecting devices recover missed CHAT, SOS & GEO_ANCHOR history
+const MAX_MESH_HISTORY = 200;
+const SYNCABLE_TYPES = new Set(['CHAT', 'SOS', 'STATUS_UPDATE', 'GEO_ANCHOR', 'ACK']);
+const HISTORY_FILE = path.resolve('server', 'mesh-history.json');
+const PERSIST_HISTORY = HTTP_PORT === 8765 && process.env.WAYLINE_DISABLE_HISTORY_DISK !== '1';
+const meshHistory = [];
+let historyWriteTimer = null;
+
+if (PERSIST_HISTORY) {
+  try {
+    if (fs.existsSync(HISTORY_FILE)) {
+      const saved = JSON.parse(fs.readFileSync(HISTORY_FILE, 'utf8'));
+      if (Array.isArray(saved)) {
+        for (const pkt of saved.slice(-MAX_MESH_HISTORY)) {
+          if (pkt && pkt.id && SYNCABLE_TYPES.has(pkt.type)) {
+            meshHistory.push(pkt);
+            seenPackets.add(pkt.id);
+          }
+        }
+      }
+    }
+  } catch {}
+}
+
+function scheduleHistoryPersist() {
+  if (!PERSIST_HISTORY || historyWriteTimer) return;
+  historyWriteTimer = setTimeout(() => {
+    historyWriteTimer = null;
+    fs.writeFile(HISTORY_FILE, JSON.stringify(meshHistory), () => {});
+  }, 400);
+}
+
+function recordMeshPacket(packet) {
+  if (!packet || !packet.id || !SYNCABLE_TYPES.has(packet.type)) return;
+  if (meshHistory.some(p => p.id === packet.id)) return;
+  if (packet.type === 'GEO_ANCHOR') {
+    for (let i = meshHistory.length - 1; i >= 0; i--) {
+      if (meshHistory[i].type === 'GEO_ANCHOR' && meshHistory[i].senderId === packet.senderId) {
+        meshHistory.splice(i, 1);
+      }
+    }
+  }
+  meshHistory.push(packet);
+  if (meshHistory.length > MAX_MESH_HISTORY) {
+    meshHistory.shift();
+  }
+  scheduleHistoryPersist();
+}
+
+function filterMissingHistory(knownIds = [], targetNodeId = null) {
+  const knownSet = new Set(Array.isArray(knownIds) ? knownIds : []);
+  return meshHistory.filter(pkt => {
+    if (knownSet.has(pkt.id)) return false;
+    if (pkt.recipientId === '*') return true;
+    if (!targetNodeId) return false;
+    return pkt.recipientId === targetNodeId || pkt.senderId === targetNodeId;
+  });
+}
+
+function sendHistorySyncToClient(clientWs, knownIds = [], targetNodeId = null) {
+  if (!clientWs || clientWs.readyState !== WebSocket.OPEN) return;
+  const missing = filterMissingHistory(knownIds, targetNodeId);
+  if (missing.length === 0) return;
+  for (let i = 0; i < missing.length; i += 20) {
+    clientWs.send(JSON.stringify({
+      type: 'HISTORY_SYNC_BATCH',
+      packets: missing.slice(i, i + 20)
+    }));
+  }
+}
+
 // Active Voice Rooms Registry: roomId -> { id, name, creatorId, creatorName, createdAt, participants: Map<peerId, { peerId, peerName, joinedAt, isMuted }> }
 const activeVoiceRooms = new Map();
 
@@ -470,6 +541,7 @@ wss.on('connection', (ws, req) => {
 
           broadcastPeersToClients();
           broadcastVoiceRoomList();
+          sendHistorySyncToClient(ws, msg.knownPacketIds, clientInfo.nodeId);
         } else {
           handleClientMessage(msg, ws);
         }
@@ -517,6 +589,17 @@ wss.on('connection', (ws, req) => {
 function setupPeerSocket(peerId, peerName, ws) {
   peerSockets.set(peerId, ws);
   broadcastPeersToClients();
+
+  const sendPeerHistoryReq = () => {
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({
+        type: 'PEER_HISTORY_REQUEST',
+        knownPacketIds: Array.from(seenPackets).slice(-500)
+      }));
+    }
+  };
+  if (ws.readyState === WebSocket.OPEN) sendPeerHistoryReq();
+  else ws.once('open', sendPeerHistoryReq);
 
   ws.on('message', (data) => {
     try {
@@ -597,6 +680,31 @@ function deliverVoiceSignal(targetPeerId, payloadObj, excludePeerNodeId = null, 
 
 // Handle packet from a peer node
 function handlePeerPacket(packet, sourcePeerId) {
+  if (packet && packet.type === 'PEER_HISTORY_REQUEST') {
+    const peerWs = peerSockets.get(sourcePeerId);
+    if (peerWs && peerWs.readyState === WebSocket.OPEN) {
+      const knownSet = new Set(Array.isArray(packet.knownPacketIds) ? packet.knownPacketIds : []);
+      const missing = meshHistory.filter(p => !knownSet.has(p.id) && p.recipientId === '*');
+      for (let i = 0; i < missing.length; i += 20) {
+        peerWs.send(JSON.stringify({ type: 'PEER_HISTORY_BATCH', packets: missing.slice(i, i + 20) }));
+      }
+    }
+    return;
+  }
+
+  if (packet && packet.type === 'PEER_HISTORY_BATCH' && Array.isArray(packet.packets)) {
+    for (const histPkt of packet.packets) {
+      if (!histPkt || !histPkt.id || seenPackets.has(histPkt.id)) continue;
+      seenPackets.add(histPkt.id);
+      recordMeshPacket(histPkt);
+      const clientMsg = JSON.stringify({ type: 'PACKET_RECEIVED', packet: histPkt });
+      for (const client of clientSockets) {
+        if (client.readyState === WebSocket.OPEN) client.send(clientMsg);
+      }
+    }
+    return;
+  }
+
   if (!packet || !packet.id) return;
 
   // Duplicate drop
@@ -606,6 +714,7 @@ function handlePeerPacket(packet, sourcePeerId) {
     const first = seenPackets.values().next().value;
     seenPackets.delete(first);
   }
+  recordMeshPacket(packet);
 
   // Forwarded cross-node voice call / WebRTC signal
   if (packet.type === 'VOICE_RELAY' && packet.targetPeerId && packet.payload) {
@@ -643,6 +752,7 @@ function handleClientMessage(msg, clientWs) {
   if (msg.type === 'SEND_PACKET' && msg.packet) {
     const packet = msg.packet;
     seenPackets.add(packet.id);
+    recordMeshPacket(packet);
 
     console.log(`[WAYLINE] Client [${packet.senderName}] queued ${packet.type} [${packet.id}] for broadcast`);
     let sentCount = 0;
@@ -884,6 +994,9 @@ function handleClientMessage(msg, clientWs) {
         isMuted: Boolean(isMuted)
       }, clientWs);
     }
+  } else if (msg.type === 'SYNC_HISTORY_REQUEST') {
+    const sender = registeredClients.get(clientWs);
+    sendHistorySyncToClient(clientWs, msg.knownPacketIds, sender?.nodeId || null);
   } else if (msg.type === 'REFRESH_DISCOVERY') {
     broadcastUdpBeacon();
     broadcastPeersToClients();

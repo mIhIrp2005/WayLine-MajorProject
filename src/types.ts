@@ -1,6 +1,6 @@
 // WAYLINE Protocol & Application Data Types
 
-export type MessageType = 'CHAT' | 'SOS' | 'ACK' | 'HEARTBEAT' | 'STATUS_UPDATE';
+export type MessageType = 'CHAT' | 'SOS' | 'ACK' | 'HEARTBEAT' | 'STATUS_UPDATE' | 'GEO_ANCHOR' | 'GEO_ANCHOR_REQ';
 
 export type DeliveryStatus = 
   | 'SAVED_LOCALLY'     // Saved in IndexedDB, not yet sent to any peer
@@ -22,6 +22,12 @@ export interface GeoLocationData {
   longitude: number;
   accuracy: number; // in meters
   timestamp: number;
+  altitude?: number;
+  speed?: number;
+  heading?: number;
+  fixQuality?: 'HIGH' | 'MEDIUM' | 'COARSE';
+  source?: 'GNSS' | 'BASE_ANCHOR' | 'MESH_ANCHOR' | 'COARSE_IP';
+  constellationPeers?: number;
 }
 
 export interface WaylinePacket {
@@ -69,6 +75,7 @@ export interface EmergencyIncident {
   deliveryStatus: DeliveryStatus;
   acknowledgedBy?: string[];
   hopCount?: number;             // Mesh radio hops from sender (0 = direct Wi-Fi line-of-sight)
+  rawPacket?: WaylinePacket;     // Preserved signed SOS packet for late-joining peer replay
 }
 
 export interface DiscoveredPeer {

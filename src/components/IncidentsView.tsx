@@ -24,6 +24,16 @@ import {
   getIncidentDirection, 
   sortIncidents 
 } from '../services/incidentTriage';
+import {
+  watchPrecisionLocation,
+  acquireBestFix,
+  selectBestLocation,
+  parseCoordinatesInput,
+  setBaseAnchorLocation,
+  clearBaseAnchorLocation,
+  getBaseAnchorLocation,
+  formatLocationLabel
+} from '../services/geolocation';
 import { SosRadarView } from './SosRadarView';
 
 interface IncidentsViewProps {
@@ -40,46 +50,73 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
   onIncidentUpdated
 }) => {
   const [viewMode, setViewMode] = useState<'list' | 'radar'>('list');
+  const [selectedRadarId, setSelectedRadarId] = useState<string | null>(null);
   const [filterCategory, setFilterCategory] = useState<string>('ALL');
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
   const [sortBy, setSortBy] = useState<'PRIORITY' | 'DISTANCE' | 'TIME'>('PRIORITY');
-  const [userLocation, setUserLocation] = useState<GeoLocationData | null>(null);
+  const [userLocation, setUserLocation] = useState<GeoLocationData | null>(() => selectBestLocation(null));
   const [locating, setLocating] = useState<boolean>(false);
+  const [showPinBar, setShowPinBar] = useState<boolean>(false);
+  const [pinInput, setPinInput] = useState<string>('');
+  const [pinError, setPinError] = useState<string | null>(null);
 
   useEffect(() => {
-    // Acquire responder location for live distance & bearing calculation
-    if (typeof navigator !== 'undefined' && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        pos => {
-          setUserLocation({
-            latitude: Number(pos.coords.latitude.toFixed(6)),
-            longitude: Number(pos.coords.longitude.toFixed(6)),
-            accuracy: Math.round(pos.coords.accuracy),
-            timestamp: pos.timestamp
-          });
-        },
-        () => {},
-        { enableHighAccuracy: true, timeout: 6000 }
-      );
-    }
+    // Live continuous precision geolocation for real-time AirTag-style tracker bearing & distance
+    const stopWatch = watchPrecisionLocation(
+      (loc) => {
+        setUserLocation(loc);
+        // Share sharp GNSS fixes over Wi-Fi LAN so GPS-less desktop/laptop hosts stop falling back to ISP IP
+        if (loc.source === 'GNSS' && loc.accuracy <= 25) {
+          transport.publishGeoAnchor(loc);
+        }
+      },
+      () => {}
+    );
+    const unsubTransport = transport.subscribe(() => {
+      setUserLocation((prev) => selectBestLocation(prev));
+    });
+    return () => {
+      stopWatch();
+      unsubTransport();
+    };
   }, []);
 
-  const handleRefreshLocation = () => {
-    if (!navigator.geolocation) return;
+  const handlePinCoordinates = () => {
+    const parsed = parseCoordinatesInput(pinInput);
+    if (!parsed) {
+      setPinError('Paste "lat, lng" or a Google / Apple Maps link.');
+      return;
+    }
+    const anchor = setBaseAnchorLocation(parsed.latitude, parsed.longitude);
+    setUserLocation(anchor);
+    transport.publishGeoAnchor(anchor);
+    setPinInput('');
+    setPinError(null);
+    setShowPinBar(false);
+  };
+
+  const handleClearPin = () => {
+    clearBaseAnchorLocation();
+    setUserLocation(selectBestLocation(null));
+    setPinError(null);
+    setShowPinBar(false);
+  };
+
+  const handleRefreshLocation = async () => {
     setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      pos => {
-        setUserLocation({
-          latitude: Number(pos.coords.latitude.toFixed(6)),
-          longitude: Number(pos.coords.longitude.toFixed(6)),
-          accuracy: Math.round(pos.coords.accuracy),
-          timestamp: pos.timestamp
-        });
-        setLocating(false);
-      },
-      () => setLocating(false),
-      { enableHighAccuracy: true, timeout: 8000 }
-    );
+    transport.requestPeerGeoAnchors();
+    try {
+      const refined = await acquireBestFix({
+        maxWaitMs: 5000,
+        targetAccuracyMeters: 8,
+        onProgress: (loc) => setUserLocation(loc)
+      });
+      setUserLocation(refined);
+    } catch {
+      // Keep existing live watch fix if manual calibration times out
+    } finally {
+      setLocating(false);
+    }
   };
 
   const filteredIncidents = incidents.filter(i => {
@@ -190,6 +227,8 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
           onResolveIncident={handleResolveIncident}
           onRefreshLocation={handleRefreshLocation}
           locating={locating}
+          initialSelectedId={selectedRadarId}
+          onLocationPin={(loc) => setUserLocation(loc)}
         />
       ) : (
         <>
@@ -279,16 +318,78 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
           disabled={locating}
           title="Update your current device GPS for real-time bearing and distance calculation"
           style={{
-            background: userLocation ? 'var(--color-green-tint)' : 'var(--color-paper)',
+            background: userLocation?.source === 'COARSE_IP'
+              ? 'var(--color-yellow-tint)'
+              : userLocation
+                ? 'var(--color-green-tint)'
+                : 'var(--color-paper)',
             display: 'flex',
             alignItems: 'center',
             gap: 4
           }}
         >
-          <Navigation2 size={13} color={userLocation ? '#73966A' : 'var(--color-ink)'} />
-          <span>{locating ? 'Locating...' : userLocation ? 'GPS Active' : 'Acquire GPS'}</span>
+          <Navigation2 size={13} color={userLocation?.source === 'COARSE_IP' ? '#B45309' : userLocation ? '#73966A' : 'var(--color-ink)'} />
+          <span>
+            {locating ? 'Locating...' : userLocation ? formatLocationLabel(userLocation) : 'Acquire GPS'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => { setShowPinBar(v => !v); setPinError(null); }}
+          className="btn-tactile btn-sm"
+          title="Pin exact shelter/host coordinates or paste a Google/Apple Maps link"
+          style={{
+            background: getBaseAnchorLocation() ? 'var(--color-blue-tint)' : 'var(--color-paper)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 4
+          }}
+        >
+          <MapPin size={13} />
+          <span>{getBaseAnchorLocation() ? 'Edit Anchor' : 'Pin Exact Coords'}</span>
         </button>
       </div>
+
+      {showPinBar && (
+        <div style={{
+          display: 'flex',
+          gap: 8,
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          marginBottom: 14,
+          padding: '10px 12px',
+          background: 'var(--color-paper-card)',
+          border: '1px solid var(--color-blue-border)',
+          borderRadius: 'var(--radius-md)'
+        }}>
+          <input
+            type="text"
+            value={pinInput}
+            onChange={(e) => { setPinInput(e.target.value); setPinError(null); }}
+            placeholder="Paste Google/Apple Maps link or lat, lng (e.g. 28.6139, 77.2090)..."
+            style={{
+              flex: '1 1 240px',
+              padding: '6px 10px',
+              fontSize: '0.82rem',
+              borderRadius: 'var(--radius-sm)',
+              border: '1px solid var(--color-border)',
+              background: 'var(--color-paper)'
+            }}
+          />
+          <button type="button" className="btn-tactile btn-sm btn-green" onClick={handlePinCoordinates}>
+            Save Anchor (±5m)
+          </button>
+          {getBaseAnchorLocation() && (
+            <button type="button" className="btn-tactile btn-sm" onClick={handleClearPin}>
+              Clear Pin
+            </button>
+          )}
+          {pinError && (
+            <span style={{ fontSize: '0.75rem', color: 'var(--color-coral)', fontWeight: 700 }}>{pinError}</span>
+          )}
+        </div>
+      )}
 
       {/* Incident Cards */}
       {sortedIncidents.length === 0 ? (
@@ -393,23 +494,47 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                     </div>
                   </div>
 
-                  {incident.location && (
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                      <div style={{ fontSize: '0.72rem', fontFamily: 'var(--font-mono)', color: 'var(--color-ink-muted)' }}>
-                        {incident.location.latitude}, {incident.location.longitude} (±{incident.location.accuracy}m)
-                      </div>
-                      <a
-                        href={`https://www.google.com/maps/dir/?api=1&destination=${incident.location.latitude},${incident.location.longitude}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="btn-tactile btn-sm"
-                        style={{ textDecoration: 'none', background: 'var(--color-paper-card)', display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                      >
-                        <ExternalLink size={12} />
-                        Maps
-                      </a>
-                    </div>
-                  )}
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                    {incident.location ? (
+                      <>
+                        <div style={{ fontSize: '0.72rem', fontFamily: 'var(--font-mono)', color: incident.location.source === 'COARSE_IP' ? '#B45309' : 'var(--color-ink-muted)' }}>
+                          {incident.location.latitude}, {incident.location.longitude} (±{incident.location.accuracy}m{incident.location.source === 'COARSE_IP' ? ' Approx IP' : ''})
+                        </div>
+                        <a
+                          href={`geo:${incident.location.latitude},${incident.location.longitude}?q=${incident.location.latitude},${incident.location.longitude}`}
+                          className="btn-tactile btn-sm"
+                          title="Open in device offline/native map app"
+                          style={{ textDecoration: 'none', background: 'var(--color-green-tint)', borderColor: 'var(--color-green-border)', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                        >
+                          <MapPin size={12} />
+                          Offline Map
+                        </a>
+                        <a
+                          href={`https://www.google.com/maps/dir/?api=1&destination=${incident.location.latitude},${incident.location.longitude}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn-tactile btn-sm"
+                          style={{ textDecoration: 'none', background: 'var(--color-paper-card)', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                        >
+                          <ExternalLink size={12} />
+                          Google Maps
+                        </a>
+                      </>
+                    ) : (
+                      <span style={{ fontSize: '0.72rem', fontFamily: 'var(--font-mono)', color: 'var(--color-ink-muted)' }}>
+                        No GPS fix on alert — track via Wi-Fi Radar
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className="btn-tactile btn-sm"
+                      onClick={() => { setSelectedRadarId(incident.id); setViewMode('radar'); }}
+                      style={{ background: 'var(--color-blue-tint)', borderColor: 'var(--color-blue-border)', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                    >
+                      <Compass size={12} />
+                      Radar
+                    </button>
+                  </div>
                 </div>
 
                 {/* Footer Actions */}

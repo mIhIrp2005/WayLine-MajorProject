@@ -218,4 +218,41 @@ const sorted = sortIncidents([generalIncident, medicalIncident]);
 assert.strictEqual(sorted[0].id, 'inc_1', 'P1 Medical must be sorted first');
 console.log('✓ Incident triage priority sorting verified');
 
+// 6. Precision Distance & Apple-Style Relative Steering
+function formatPrecisionDistance(meters) {
+  if (meters < 100) return `${meters.toFixed(1)} m`;
+  if (meters < 1000) return `${Math.round(meters)} m`;
+  return `${(meters / 1000).toFixed(2)} km`;
+}
+
+function getRelativeSteering(targetBearingDeg, deviceHeadingDeg) {
+  const relRaw = deviceHeadingDeg === null ? targetBearingDeg : targetBearingDeg - deviceHeadingDeg;
+  let relativeDeg = ((relRaw % 360) + 540) % 360 - 180;
+  relativeDeg = Math.round(relativeDeg);
+  const absDeg = Math.abs(relativeDeg);
+  return { relativeDeg, isAligned: absDeg <= 12 };
+}
+
+function smoothHeadingDegrees(prevDeg, nextDeg, alpha = 0.25) {
+  if (prevDeg === null) return ((Math.round(nextDeg) % 360) + 360) % 360;
+  const delta = (((nextDeg - prevDeg) % 360) + 540) % 360 - 180;
+  return ((Math.round(prevDeg + alpha * delta) % 360) + 360) % 360;
+}
+
+assert.strictEqual(formatPrecisionDistance(4.26), '4.3 m');
+assert.strictEqual(formatPrecisionDistance(240.4), '240 m');
+assert.strictEqual(formatPrecisionDistance(1350), '1.35 km');
+
+const aligned = getRelativeSteering(5, 358);
+assert.strictEqual(aligned.relativeDeg, 7, 'Shortest arc across North wraparound must be +7°');
+assert.strictEqual(aligned.isAligned, true, 'Within ±12° must report aligned');
+
+const turnLeft = getRelativeSteering(350, 20);
+assert.strictEqual(turnLeft.relativeDeg, -30, 'Target 350° while facing 20° must steer -30° left');
+assert.strictEqual(turnLeft.isAligned, false);
+
+const smoothedNorth = smoothHeadingDegrees(355, 5, 0.5);
+assert.strictEqual(smoothedNorth, 0, 'Circular smoothing across 355° -> 5° must average to 0°, not 180°');
+console.log('✓ Precision distance, relative steering, and circular compass smoothing verified');
+
 console.log('[TEST] All Incident Priority & Direction tests PASSED successfully!');

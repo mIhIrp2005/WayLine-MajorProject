@@ -1,15 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { Phone, PhoneOff, AlertCircle, ShieldAlert, Volume2 } from 'lucide-react';
+import { Phone, PhoneOff, AlertCircle, ShieldAlert, Volume2, Volume1 } from 'lucide-react';
 import { voiceManager } from '../../services/voice/voiceManager';
 import { ActiveCallSession } from '../../services/voice/voiceTypes';
 
 export const CallModal: React.FC = () => {
   const [activeCall, setActiveCall] = useState<ActiveCallSession | null>(voiceManager.activeCall);
+  const [isSpeaker, setIsSpeaker] = useState<boolean>(voiceManager.isSpeakerMode);
   const [duration, setDuration] = useState(0);
 
   useEffect(() => {
     const unsub = voiceManager.subscribe(() => {
       setActiveCall(voiceManager.activeCall ? { ...voiceManager.activeCall } : null);
+      setIsSpeaker(voiceManager.isSpeakerMode);
     });
     return () => unsub();
   }, []);
@@ -146,26 +148,47 @@ export const CallModal: React.FC = () => {
           </div>
 
           <h3 style={{ margin: '0 0 4px 0', fontSize: '1.2rem', fontWeight: 900 }}>Calling...</h3>
-          <p style={{ margin: '0 0 20px 0', fontSize: '0.95rem', color: 'var(--color-ink-muted)' }}>
+          <p style={{ margin: '0 0 16px 0', fontSize: '0.95rem', color: 'var(--color-ink-muted)' }}>
             Ringing <strong>{activeCall.peerName || 'Peer'}</strong>
           </p>
 
-          <button
-            className="btn-tactile btn-coral"
-            style={{
-              width: '100%',
-              minHeight: 44,
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 8,
-              fontWeight: 700
-            }}
-            onClick={() => voiceManager.endCall()}
-          >
-            <PhoneOff size={18} />
-            Cancel Call
-          </button>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button
+              type="button"
+              className="btn-tactile"
+              style={{
+                flex: 1,
+                minHeight: 44,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+                fontWeight: 700,
+                background: isSpeaker ? 'var(--color-blue-tint)' : 'var(--color-paper)'
+              }}
+              onClick={() => voiceManager.toggleSpeakerMode()}
+            >
+              {isSpeaker ? <Volume2 size={17} /> : <Volume1 size={17} />}
+              {isSpeaker ? 'Speaker' : 'Normal Call'}
+            </button>
+
+            <button
+              className="btn-tactile btn-coral"
+              style={{
+                flex: 1,
+                minHeight: 44,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                fontWeight: 700
+              }}
+              onClick={() => voiceManager.endCall()}
+            >
+              <PhoneOff size={18} />
+              Cancel
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -202,26 +225,47 @@ export const CallModal: React.FC = () => {
           </div>
 
           <h3 style={{ margin: '0 0 4px 0', fontSize: '1.15rem', fontWeight: 900 }}>Connecting Audio...</h3>
-          <p style={{ margin: '0 0 20px 0', fontSize: '0.88rem', color: 'var(--color-ink-muted)' }}>
+          <p style={{ margin: '0 0 16px 0', fontSize: '0.88rem', color: 'var(--color-ink-muted)' }}>
             Negotiating WebRTC audio mesh with {activeCall.peerName}
           </p>
 
-          <button
-            className="btn-tactile btn-coral"
-            style={{
-              width: '100%',
-              minHeight: 42,
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 8,
-              fontWeight: 700
-            }}
-            onClick={() => voiceManager.endCall()}
-          >
-            <PhoneOff size={16} />
-            End
-          </button>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button
+              type="button"
+              className="btn-tactile"
+              style={{
+                flex: 1,
+                minHeight: 42,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+                fontWeight: 700,
+                background: isSpeaker ? 'var(--color-blue-tint)' : 'var(--color-paper)'
+              }}
+              onClick={() => voiceManager.toggleSpeakerMode()}
+            >
+              {isSpeaker ? <Volume2 size={16} /> : <Volume1 size={16} />}
+              {isSpeaker ? 'Speaker' : 'Normal'}
+            </button>
+
+            <button
+              className="btn-tactile btn-coral"
+              style={{
+                flex: 1,
+                minHeight: 42,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                fontWeight: 700
+              }}
+              onClick={() => voiceManager.endCall()}
+            >
+              <PhoneOff size={16} />
+              End
+            </button>
+          </div>
         </div>
       </div>
     );

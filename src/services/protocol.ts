@@ -1,4 +1,4 @@
-import { WaylinePacket, MessageType, StoredMessage, EmergencyIncident, LocalIdentity } from '../types';
+import { WaylinePacket, MessageType, StoredMessage, EmergencyIncident, LocalIdentity, GeoLocationData } from '../types';
 import { storage } from './storage';
 import { signPacketData, verifyPacketSignature, deriveFingerprint } from './crypto';
 
@@ -254,6 +254,58 @@ class WaylineProtocol {
         incidentId,
         status
       },
+      senderPubKey: identity.publicKey,
+      ecdhPubKey: identity.ecdhPublicKey
+    };
+    packet.signature = this.calculateChecksum(packet);
+    this.markSeen(id);
+    return packet;
+  }
+
+  // Broadcast high-precision GNSS anchor from GPS-equipped peer so GPS-less host nodes can calibrate
+  createGeoAnchorPacket(
+    identity: LocalIdentity,
+    location: GeoLocationData
+  ): WaylinePacket {
+    const id = this.generateId('geo');
+    const timestamp = Date.now();
+
+    const packet: WaylinePacket = {
+      version: PROTOCOL_VERSION,
+      id,
+      type: 'GEO_ANCHOR',
+      senderId: identity.nodeId,
+      senderName: identity.nodeName,
+      recipientId: '*',
+      timestamp,
+      ttl: 2,
+      hopCount: 0,
+      payload: {
+        location
+      },
+      senderPubKey: identity.publicKey,
+      ecdhPubKey: identity.ecdhPublicKey
+    };
+    packet.signature = this.calculateChecksum(packet);
+    this.markSeen(id);
+    return packet;
+  }
+
+  // Ask adjacent GPS-equipped peers for their freshest sharp GNSS fix
+  createGeoAnchorRequestPacket(identity: LocalIdentity): WaylinePacket {
+    const id = this.generateId('greq');
+    const timestamp = Date.now();
+    const packet: WaylinePacket = {
+      version: PROTOCOL_VERSION,
+      id,
+      type: 'GEO_ANCHOR_REQ',
+      senderId: identity.nodeId,
+      senderName: identity.nodeName,
+      recipientId: '*',
+      timestamp,
+      ttl: 1,
+      hopCount: 0,
+      payload: {},
       senderPubKey: identity.publicKey,
       ecdhPubKey: identity.ecdhPublicKey
     };

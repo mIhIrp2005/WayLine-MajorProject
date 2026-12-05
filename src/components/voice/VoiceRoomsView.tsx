@@ -9,7 +9,9 @@ import {
   ShieldAlert, 
   PhoneCall, 
   Download,
-  X
+  X,
+  Volume2,
+  Volume1
 } from 'lucide-react';
 import { voiceManager } from '../../services/voice/voiceManager';
 import { VoiceRoomInfo, VoiceParticipant } from '../../services/voice/voiceTypes';
@@ -272,6 +274,21 @@ export const VoiceRoomsView: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                className={`btn-tactile btn-sm ${voiceManager.isSpeakerMode ? 'btn-blue' : ''}`}
+                onClick={() => voiceManager.toggleSpeakerMode()}
+                title={voiceManager.isSpeakerMode ? 'Switch to normal call / earpiece mode' : 'Switch to speaker mode'}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  fontWeight: 700
+                }}
+              >
+                {voiceManager.isSpeakerMode ? <Volume2 size={15} /> : <Volume1 size={15} />}
+                {voiceManager.isSpeakerMode ? 'Speaker' : 'Normal Call'}
+              </button>
+
               <button
                 className="btn-tactile btn-sm btn-green"
                 onClick={() => voiceManager.toggleMute()}
